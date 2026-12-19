@@ -2,7 +2,7 @@
 // how high the eye is, and the pointer/touch/keyboard handling that moves it.
 const RAD = Math.PI / 180;
 const F = 1 / Math.tan((30 * RAD) / 2); // 30 degree field of view
-const MIN_H = 0.03;
+const MIN_H = 0.012;
 const MAX_H = 4.2;
 const MAX_LAT = 85 * RAD;
 

@@ -56,6 +56,14 @@ async function boot() {
   const counted = new Set(); // stations already reported as played this visit
 
   setInterval(() => { view.sun = sunVector(); }, 60000);
+
+  // The finest map data is several megabytes; fetch it once the globe is up.
+  Promise.all(['land10', 'lakes10', 'borders10', 'states10'].map(async (name) => {
+    const res = await fetch(`/geo/${name}.bin`);
+    if (!res.ok) throw new Error(name);
+    return decodeRings(await res.arrayBuffer(), true);
+  })).then(([land, lakes, borders, states]) => globe.setDetail({ land, lakes, borders, states }),
+    () => { /* the overview map keeps working without it */ });
   globe.setLayer('stations', stations.xyz);
   $('count').textContent = `${stations.n.toLocaleString()} stations on air. Spin the globe and pick a light.`;
 

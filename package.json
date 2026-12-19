@@ -9,6 +9,7 @@
     "start": "node server/index.mjs",
     "ingest": "node server/ingest.mjs",
     "geo": "node scripts/build-geo.mjs",
+    "export": "node server/ingest.mjs --export",
     "test": "node --test"
   }
 }

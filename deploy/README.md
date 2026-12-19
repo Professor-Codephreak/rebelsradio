@@ -27,8 +27,9 @@ sudo nginx -t && sudo systemctl reload nginx
 The first start downloads the station list (about a minute); after that it
 refreshes itself every 24 hours and keeps the previous list if a refresh fails.
 
-`public/geo/*.bin` (the map) is committed build output. Regenerate it with
-`npm run geo` only if you want newer Natural Earth data.
+`public/geo/*.bin` (the map, overview and 1:10m detail) is committed build
+output. Regenerate it with `npm run geo` only if you want newer Natural Earth
+data; the build downloads about 100 MB and takes a minute or two.
 
 ## Updating
 

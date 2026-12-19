@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { promisify } from 'node:util';
-import { toCompact } from './ingest.mjs';
+import { toCompact, toMapJson } from './ingest.mjs';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -17,6 +17,7 @@ export class StationStore {
   byId = new Map();
   compact = null; // { raw, gz, br, etag }
   #hay = [];
+  #map = null;
 
   get ready() { return this.list.length > 0; }
 
@@ -37,6 +38,15 @@ export class StationStore {
     brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9 } })
       .then((br) => { if (this.compact === compact) compact.br = br; }, () => {});
     return list.length;
+  }
+
+  /** The full station map document, built on first request per list version. */
+  async mapJson() {
+    if (this.#map?.v !== this.v) {
+      const raw = Buffer.from(toMapJson(this.list, this.v));
+      this.#map = { v: this.v, raw, gz: await gzip(raw, { level: 6 }), etag: `"m-${this.v}"` };
+    }
+    return this.#map;
   }
 
   /** Accepts a station uuid, or "n<index>" as used by the globe. */

@@ -11,6 +11,7 @@ npm start          # http://127.0.0.1:8787 (fetches the station list on first ru
 npm test
 npm run ingest     # refresh the station list by hand
 npm run geo        # rebuild the map from Natural Earth
+npm run export     # rewrite stations.json from the current station list
 ```
 
 ## Using it
@@ -23,7 +24,40 @@ npm run geo        # rebuild the map from Natural Earth
 - Save keeps a station in this browser. "Saved" also lists what you played recently.
 - "Copy link" gives a `#station=<uuid>` address that opens the same station.
   A link opens the card but waits for a press on Listen (browsers block autoplay).
-- The shaded half of the globe is where it is night right now (approximate).
+- The shaded half of the globe is where it is night right now.
+
+## The map
+
+Geography comes from [Natural Earth](https://www.naturalearthdata.com/) in two levels:
+
+- **Overview (1:50m)** loads with the page and draws the whole globe.
+- **Detail (1:10m, the finest Natural Earth publishes)** loads in the
+  background (about 2.6 MB compressed) and takes over when you come close:
+  coastlines, small islands, lakes, country borders and state or province
+  lines. Points are stored to about 11 m; shapes are simplified by at most
+  about 150 m, which is under one screen pixel at the closest zoom.
+
+Close up, the land fill is redrawn from the detail polygons for just the
+region in view, so land and coastline stay sharp and agree with each other.
+The day/night line uses the Astronomical Almanac's solar position formula
+(good to about a hundredth of a degree). Station positions are whatever the
+directory lists; some are a city or region centre rather than the studio.
+
+## All stations as JSON
+
+`stations.json` in this repository is a snapshot of every station on the
+globe, keyed by station id:
+
+```json
+{ "generated": "...", "source": "...", "count": 25101, "stations": {
+  "42c0308b-...": { "name": "KEXP", "lat": 47.6, "lon": -122.3, "country": "US",
+    "place": "Washington", "tags": ["alternative"], "language": "english",
+    "codec": "AAC", "bitrate": 162, "hls": false,
+    "stream": "https://...", "homepage": "https://...", "icon": "https://..." } } }
+```
+
+A running server publishes the current version of the same document at
+`/stations.json`. Refresh the snapshot with `npm run ingest && npm run export`.
 
 ## How it fits together
 
@@ -51,6 +85,7 @@ npm run geo        # rebuild the map from Natural Earth
 | `GET /api/search?q=` | Up to 30 matches |
 | `POST /api/click/:id` | Reports a play to the directory |
 | `GET /api/health` | Station count and relay load |
+| `GET /stations.json` | The full station map described above |
 
 ## Status
 

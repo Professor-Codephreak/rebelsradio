@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { isPrivateAddress, openStream } from '../server/netguard.mjs';
 import { IcyReader, parseStreamTitle, decodeText, probe } from '../server/nowplaying.mjs';
-import { normalise, dedupe, toCompact, FLAG_HTTPS, FLAG_HLS } from '../server/ingest.mjs';
+import { normalise, dedupe, toCompact, toMapJson, FLAG_HTTPS, FLAG_HLS } from '../server/ingest.mjs';
 import { nameAgrees, searchName } from '../server/wiki.mjs';
-import { encode } from '../scripts/build-geo.mjs';
+import { encode, encodeDelta, simplify } from '../scripts/build-geo.mjs';
 
 const listen = (handler) => new Promise((resolve) => {
   const srv = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(srv));
@@ -132,4 +132,32 @@ test('geo encoding round-trips within one quantisation step', () => {
   assert.equal(buf.readUInt32LE(4), 3);
   const lon = buf.readInt16LE(8 + 8) / 32767 * 180, lat = buf.readInt16LE(8 + 10) / 32767 * 90;
   assert.ok(Math.abs(lon - 179.99) < 0.006 && Math.abs(lat - 45.5) < 0.003);
+});
+
+test('detail map format: steps decode back to the points, long steps are split', () => {
+  const ring = [[-122.3321, 47.6062], [-122.3301, 47.6097], [-110, 47.6097], [179.9999, -89.9999]];
+  const { buf, rings, points } = encodeDelta([ring]);
+  assert.equal(rings, 1);
+  assert.ok(points > ring.length, 'the 12 degree step needs intermediate points');
+  let x = buf.readInt32LE(8), y = buf.readInt32LE(12);
+  const seen = [[x / 1e4, y / 1e4]];
+  for (let i = 1, o = 16; i < points; i++, o += 4) { x += buf.readInt16LE(o); y += buf.readInt16LE(o + 2); seen.push([x / 1e4, y / 1e4]); }
+  assert.equal(buf.length, 16 + (points - 1) * 4);
+  for (const [lon, lat] of ring) assert.ok(seen.some(([a, b]) => Math.abs(a - lon) < 1e-4 && Math.abs(b - lat) < 1e-4), `${lon},${lat}`);
+});
+
+test('simplify drops points on a straight run and keeps real corners', () => {
+  const line = [[0, 0], [1, 0.0001], [2, 0], [2, 1], [2.0001, 2], [2, 3]];
+  assert.deepEqual(simplify(line, 0.0015), [[0, 0], [2, 0], [2, 3]]);
+  const tiny = [[0, 0], [0.0001, 0], [0.0001, 0.0001], [0, 0]];
+  assert.equal(simplify(tiny, 0.0015, 4).length, 4, 'small islands are kept whole');
+});
+
+test('station map JSON is valid and keyed by id', () => {
+  const list = dedupe([normalise(raw())]);
+  const doc = JSON.parse(toMapJson(list, 1700000000000));
+  assert.equal(doc.count, 1);
+  assert.equal(doc.generated, '2023-11-14T22:13:20.000Z');
+  const s = doc.stations['11111111-2222-3333-4444-555555555555'];
+  assert.deepEqual([s.name, s.country, s.lat, s.stream], ['Radio One', 'FR', 48.8566, 'https://a.example/stream']);
 });

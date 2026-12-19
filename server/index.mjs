@@ -99,7 +99,8 @@ async function serveStatic(req, res, pathname) {
     entry = { key, raw };
     if (COMPRESSIBLE.has(ext) && raw.length > 512) {
       entry.gz = await gzip(raw);
-      entry.br = await brotli(raw);
+      // Top brotli quality takes seconds on the multi-megabyte map files.
+      entry.br = await brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: raw.length > 300000 ? 6 : 11 } });
     }
     staticCache.set(file, entry);
   }
@@ -185,6 +186,10 @@ const server = http.createServer(async (req, res) => {
       return json(req, res, 405, { error: 'Method not allowed.' });
     }
     if (isApi) return await api(req, res, url);
+    if (url.pathname === '/stations.json' && store.ready) {
+      const map = await store.mapJson();
+      return send(req, res, 200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'public, max-age=3600', ETag: map.etag, 'Access-Control-Allow-Origin': '*' }, map);
+    }
     return await serveStatic(req, res, url.pathname);
   } catch (err) {
     console.error('request failed:', req.url, err);

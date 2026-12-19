@@ -98,6 +98,31 @@ export function toCompact(list, v) {
   };
 }
 
+/**
+ * The whole list as one JSON document keyed by station id: the published
+ * "map of all stations" (stations.json in the repo, /stations.json live).
+ * One station per line so changes between snapshots read well in a diff.
+ */
+export function toMapJson(list, v) {
+  const head = {
+    generated: new Date(v).toISOString(),
+    source: 'Radio Browser community directory (radio-browser.info)',
+    count: list.length,
+  };
+  const rows = list.map((s) => `${JSON.stringify(s.id)}:${JSON.stringify({
+    name: s.name, lat: s.lat, lon: s.lon, country: s.cc, place: s.place, tags: s.tags,
+    language: s.lang, codec: s.codec, bitrate: s.br, hls: !!s.hls,
+    stream: s.url, homepage: s.home, icon: s.icon,
+  })}`);
+  return `${JSON.stringify(head).slice(0, -1)},"stations":{\n${rows.join(',\n')}\n}}\n`;
+}
+
+export async function exportMap({ dataDir = config.dataDir, file = path.join(config.root, 'stations.json') } = {}) {
+  const { v, list } = JSON.parse(await fs.readFile(path.join(dataDir, 'stations.json'), 'utf8'));
+  await fs.writeFile(file, toMapJson(list, v));
+  return { count: list.length, file };
+}
+
 export async function fetchDirectory(ua = config.userAgent) {
   const mirrors = await discoverMirrors();
   let lastErr;
@@ -127,8 +152,8 @@ export async function runIngest({ dataDir = config.dataDir, ua = config.userAgen
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runIngest().then(
-    (r) => console.log(`ingest: kept ${r.count} of ${r.fetched} stations from ${r.host} -> ${r.file}`),
-    (err) => { console.error('ingest failed:', err.message); process.exit(1); },
-  );
+  const job = process.argv.includes('--export')
+    ? exportMap().then((r) => `export: ${r.count} stations -> ${r.file}`)
+    : runIngest().then((r) => `ingest: kept ${r.count} of ${r.fetched} stations from ${r.host} -> ${r.file}`);
+  job.then((line) => console.log(line), (err) => { console.error('failed:', err.message); process.exit(1); });
 }
