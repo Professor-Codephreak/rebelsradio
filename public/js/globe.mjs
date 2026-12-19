@@ -484,6 +484,16 @@ export class Globe {
     gl.uniform4f(this.point.u.uColor, 1.0, 0.42, 0.50, 1);
     this.#draw(this.point, 'saved', gl.POINTS);
 
+    // The station on air, when it is not the one whose card is open.
+    gl.uniform1f(this.point.u.uSize, size * 1.7);
+    gl.uniform4f(this.point.u.uColor, 1.0, 0.86, 0.60, 1);
+    this.#draw(this.point, 'playing', gl.POINTS);
+    gl.uniform1f(this.point.u.uSize, size * 5.5);
+    gl.uniform1f(this.point.u.uRing, 0.25 + 0.55 * view.pulse);
+    gl.uniform4f(this.point.u.uColor, 1.0, 0.71, 0.33, 1);
+    this.#draw(this.point, 'playing', gl.POINTS);
+    gl.uniform1f(this.point.u.uRing, 0);
+
     gl.uniform1f(this.point.u.uSize, size * 1.9);
     gl.uniform4f(this.point.u.uColor, 1, 1, 1, 1);
     this.#draw(this.point, 'chosen', gl.POINTS);

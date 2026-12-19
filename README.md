@@ -50,6 +50,13 @@ npm run export     # rewrite stations.json from the current station list
   remembered. Coasts, rivers, lakes and the names of seas and landforms stay.
 - "Next" in the player moves to another station near the one playing. If a
   station will not play, its light is removed for the rest of the visit.
+  After Next or "Surprise me", a station that does not answer is skipped
+  without another press, up to three times.
+- "Surprise me" picks from the lit matches while a search or style is on.
+- The station on air keeps a ringed mark on the globe while you close its
+  card or look at others.
+- Shared and copied links always use the public address (`SITE_URL`), so a
+  preview card can be fetched for them, even from a local copy.
 - Tags on a station card, and the styles offered in the empty search box,
   light up every station of that kind.
 - "Near me" flies to your location if you allow it.

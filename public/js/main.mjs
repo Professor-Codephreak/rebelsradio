@@ -9,6 +9,9 @@ import { Labels } from './labels.mjs';
 const $ = (id) => document.getElementById(id);
 const canvas = $('globe');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Links that leave the page (share, copy) always use the public address, so a
+// preview card can be fetched for them wherever this copy is running.
+const SITE = (() => { try { return new URL(document.querySelector('link[rel="canonical"]').href).origin; } catch { return location.origin; } })();
 const coordText = (lon, lat) => `${Math.abs(lat).toFixed(2)}\u00b0${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(2)}\u00b0${lon >= 0 ? 'E' : 'W'}`;
 
 let noticeTimer = 0;
@@ -163,19 +166,19 @@ async function boot() {
 
   // ---- station card and playback -----------------------------------------
   const card = new Card($('card'), {
-    close: () => { card.close(); current = null; choice++; globe.setLayer('chosen', new Float32Array(0)); history.replaceState(null, '', '/'); },
+    close: () => { card.close(); current = null; choice++; globe.setLayer('chosen', new Float32Array(0)); history.replaceState(null, '', '/'); markPlaying(); },
     listen: () => {
       if (!current?.play) return;
       if (player.station?.id === current.id && (player.state === 'playing' || player.state === 'loading')) player.stop();
       else player.play(current);
     },
     save: () => { if (current?.id) card.setSaved(store.toggleSaved(current)); },
-    next: () => playNext(),
+    next: () => playNext(true), // offered after a failure: one more try, no skipping loop
     layout: (state) => { store.card = state; },
     tag: (t) => { q.value = t; q.focus(); runSearch(); },
     share: async () => {
       if (!current?.id) return;
-      const link = `${location.origin}/station/${current.id}`;
+      const link = `${SITE}/station/${current.id}`;
       if (navigator.share && matchMedia('(pointer: coarse)').matches) { // phones: the system share sheet
         try { await navigator.share({ title: `${current.name} on RebelsRadio`, url: link }); } catch { /* closed without sharing */ }
         return;
@@ -232,7 +235,11 @@ async function boot() {
   // "Next": walk outward through the stations around the one playing,
   // most listened-to first, without repeating any already heard this visit.
   const heard = new Set();
-  function playNext() {
+  // After Next or Surprise me, a station that will not answer is skipped
+  // without another press, a few times at most.
+  let skipping = null; // { again, left }
+  function playNext(chained = false) {
+    if (!chained) skipping = { again: () => playNext(true), left: 3 };
     const from = player.station ?? current;
     if (!from) return;
     const i = from.v !== undefined && from.v !== stations.v ? -1 : from.i ?? -1;
@@ -240,13 +247,21 @@ async function boot() {
     heard.add(i);
     for (const km of [40, 150, 500, 2000]) {
       const j = stations.around(i, km, 400).find((k) => !heard.has(k));
-      if (j !== undefined) return openStation({ i: j }, { play: true, fly: true });
+      if (j !== undefined) return openStation({ i: j }, { play: true, fly: true, chain: true });
     }
+    skipping = null;
     notify('No other station nearby. Spin the globe and pick another light.');
   }
 
+  // The station on air keeps its own mark while you look at other cards.
+  function markPlaying() {
+    const s = player.station;
+    const on = s && (player.state === 'playing' || player.state === 'loading') && s.id !== current?.id;
+    globe.setLayer('playing', on ? new Float32Array(lonLatToXyz(s.lon, s.lat, [0, 0, 0])) : new Float32Array(0));
+  }
   function syncPlayer() {
     const s = player.station;
+    markPlaying();
     dock.update({ station: s, state: player.state, title: nowTitle, volume: store.volume, muted: player.muted });
     document.title = s && player.state === 'playing' ? `${nowTitle ? `${nowTitle} \u2013 ` : ''}${s.name} | RebelsRadio` : baseTitle;
     if (current && card.isOpen) {
@@ -271,8 +286,14 @@ async function boot() {
     if (id !== titleFor) { titleFor = id; nowTitle = ''; }
     syncPlayer();
     if (player.state === 'playing' && !nowTitle) refreshNowPlaying();
+    if (player.state === 'playing') skipping = null;
     // A station that will not play loses its light for the rest of the visit.
     const s = player.station;
+    if (player.state === 'error' && skipping && skipping.left-- > 0 && navigator.onLine && s) {
+      const { again } = skipping;
+      notify(`${s.name} is not answering. Trying another.`);
+      setTimeout(() => { if (skipping && player.state === 'error') again(); }, 700);
+    }
     if (player.state === 'error' && navigator.onLine && s && s.v === stations.v && stations.hide(s.i)) {
       globe.setLayer('stations', stations.xyz);
       showCount();
@@ -300,8 +321,9 @@ async function boot() {
   setInterval(() => { if (!document.hidden) refreshNowPlaying(); }, 20000);
 
   /** ref: { i } for a dot on the globe, or { id } for a saved station or link. */
-  async function openStation(ref, { play = false, fly = false } = {}) {
+  async function openStation(ref, { play = false, fly = false, chain = false } = {}) {
     const mine = ++choice;
+    if (!chain) skipping = null; // a choice made by hand ends any skipping
     const mark = (s) => globe.setLayer('chosen', new Float32Array(lonLatToXyz(s.lon, s.lat, [0, 0, 0])));
     const showNearby = (i) => card.setNearby(stations.around(i).map((j) => stations.brief(j)), (j) => openStation({ i: j }, { play: true }));
 
@@ -381,8 +403,8 @@ async function boot() {
   function shareWhat() {
     const s = current?.id ? current : player.station?.id ? player.station : null;
     return s
-      ? { url: `${location.origin}/station/${s.id}`, title: `${s.name} on RebelsRadio`, text: `Listening to ${s.name}${s.place || s.cc ? ` from ${whereText(s.place, s.cc)}` : ''} on RebelsRadio`, label: s.name }
-      : { url: `${location.origin}/`, title: baseTitle, text: 'Travel the world of radio: live stations on a globe you can spin', label: 'RebelsRadio' };
+      ? { url: `${SITE}/station/${s.id}`, title: `${s.name} on RebelsRadio`, text: `Listening to ${s.name}${s.place || s.cc ? ` from ${whereText(s.place, s.cc)}` : ''} on RebelsRadio`, label: s.name }
+      : { url: `${SITE}/`, title: baseTitle, text: 'Travel the world of radio: live stations on a globe you can spin', label: 'RebelsRadio' };
   }
   function drawShare() {
     const { url, title, text, label } = shareWhat();
@@ -492,13 +514,17 @@ async function boot() {
     }
   });
 
-  $('btn-random').addEventListener('click', () => {
+  // Surprise me: any well-liked station, or one of the lit matches while a search is on.
+  function playRandom(chained = false) {
+    if (!chained) skipping = { again: () => playRandom(true), left: 3 };
+    const lit = found.filter((i) => !stations.hidden[i]);
     const pool = Math.min(stations.n, 6000);
     for (let tries = 0; tries < 20; tries++) {
-      const i = Math.floor(Math.random() * pool);
-      if (!stations.hidden[i]) return openStation({ i }, { play: true, fly: true });
+      const i = lit.length ? lit[Math.floor(Math.random() * lit.length)] : Math.floor(Math.random() * pool);
+      if (!stations.hidden[i] && i !== player.station?.i) return openStation({ i }, { play: true, fly: true, chain: true });
     }
-  });
+  }
+  $('btn-random').addEventListener('click', () => playRandom());
 
   $('btn-near').addEventListener('click', () => {
     if (!navigator.geolocation) return notify('This browser cannot share a location. Search for your city instead.');
@@ -544,6 +570,7 @@ async function boot() {
   const linkedId = () => (/^#station=([0-9a-f-]{36})$/i.exec(location.hash) || /^\/station\/([0-9a-f-]{36})\/?$/i.exec(location.pathname))?.[1];
   function fromHash() {
     const id = linkedId();
+    if (id && current?.id !== id) card.restore({ ...card.pos, small: false }); // a linked station opens out in full
     if (id && current?.id !== id) openStation({ id }, { fly: true }); // no autoplay without a tap
   }
   addEventListener('hashchange', fromHash);
