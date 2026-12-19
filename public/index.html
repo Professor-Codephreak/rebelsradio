@@ -3,10 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>RebelsRadio: live radio from around the world</title>
-<meta name="description" content="Spin the globe and listen to live radio stations from every corner of the world.">
+<!--head:start-->
+<title>RebelsRadio: travel the world of radio</title>
+<meta name="description" content="Travel the world of radio. Spin the globe and listen to live radio stations from every corner of the earth, with what is playing now.">
+<link rel="canonical" href="https://radio.pythai.net/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="RebelsRadio">
+<meta property="og:title" content="RebelsRadio: travel the world of radio">
+<meta property="og:description" content="Travel the world of radio. Spin the globe and listen to live radio stations from every corner of the earth, with what is playing now.">
+<meta property="og:url" content="https://radio.pythai.net/">
+<meta property="og:image" content="https://radio.pythai.net/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<!--head:end-->
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="application-name" content="RebelsRadio">
+<meta name="apple-mobile-web-app-title" content="RebelsRadio">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#070917">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -16,8 +33,10 @@
 
 <header class="mast">
   <h1 class="wordmark">RebelsRadio</h1>
+  <p class="tagline">Travel the world of radio</p>
   <p class="count" id="count">Tuning in</p>
 </header>
+<!--about-->
 
 <div class="tools">
   <div class="search" role="search">
@@ -29,7 +48,10 @@
   <button id="btn-near" class="tool" type="button">Near me</button>
   <button id="btn-random" class="tool" type="button" title="Play a random station (R)">Surprise me</button>
   <button id="btn-saved" class="tool" type="button" aria-expanded="false" aria-controls="drawer">Saved</button>
+  <button id="btn-share" class="tool" type="button" aria-expanded="false" aria-controls="share">Share</button>
 </div>
+
+<section id="share" class="drawer share" aria-label="Share" hidden></section>
 
 <section id="drawer" class="drawer" aria-label="Saved and recently played stations" hidden></section>
 
@@ -51,7 +73,7 @@
 <div id="tip" class="tip" hidden></div>
 <p id="notice" class="notice" role="status" hidden></p>
 
-<noscript><p class="notice">RebelsRadio needs JavaScript to draw the globe and play stations.</p></noscript>
+<noscript><p class="notice">RebelsRadio is a globe of live radio stations from around the world. It needs JavaScript to draw the globe and play them.</p></noscript>
 <script type="module" src="/js/main.mjs"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@ import { runIngest, discoverMirrors } from './ingest.mjs';
 import { nowPlaying } from './nowplaying.mjs';
 import { relay, relayStats } from './relay.mjs';
 import { wikiFor } from './wiki.mjs';
+import { homePage, stationPage, robots, sitemap } from './pages.mjs';
 
 const gzip = promisify(zlib.gzip);
 const brotli = promisify(zlib.brotliCompress);
@@ -111,6 +112,43 @@ async function serveStatic(req, res, pathname) {
   }, entry);
 }
 
+// ---- pages for search engines and link previews ------------------------------
+let template = null; // { key, text }: public/index.html
+async function indexTemplate() {
+  const file = path.join(config.publicDir, 'index.html');
+  const stat = await fs.stat(file);
+  const key = `${stat.mtimeMs}-${stat.size}`;
+  if (template?.key !== key) template = { key, text: await fs.readFile(file, 'utf8') };
+  return template.text;
+}
+async function page(req, res, status, html, type = TYPES['.html'], cache = 'no-cache') {
+  const raw = Buffer.from(html);
+  return send(req, res, status, { 'Content-Type': type, 'Cache-Control': cache }, { raw, gz: await gzip(raw) });
+}
+let sitemapCache = null; // { v, raw, gz }
+async function serveSitemap(req, res) {
+  if (sitemapCache?.v !== store.v) {
+    const raw = Buffer.from(sitemap(store.list, config.siteUrl, store.v));
+    sitemapCache = { v: store.v, raw, gz: await gzip(raw) };
+  }
+  return send(req, res, 200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600', ETag: `"x-${store.v}"` }, sitemapCache);
+}
+async function pages(req, res, pathname) {
+  if (pathname === '/' || pathname === '/index.html') {
+    return page(req, res, 200, homePage(await indexTemplate(), config.siteUrl, store.list.length));
+  }
+  if (pathname === '/robots.txt') return page(req, res, 200, robots(config.siteUrl), TYPES['.txt'], 'public, max-age=3600');
+  if (pathname === '/sitemap.xml') return serveSitemap(req, res);
+  const id = /^\/station\/([0-9a-f-]{36})\/?$/i.exec(pathname)?.[1];
+  if (id) {
+    const station = store.byId.get(id.toLowerCase());
+    if (station) return page(req, res, 200, stationPage(await indexTemplate(), station, config.siteUrl));
+    // Unknown or delisted: the globe still loads, and says so; engines drop the address.
+    return page(req, res, store.ready ? 404 : 503, homePage(await indexTemplate(), config.siteUrl, store.list.length, { missing: true }));
+  }
+  return null;
+}
+
 /** What the popup needs. `play` is where the browser should point its player. */
 function publicStation(s) {
   const secure = s.url.startsWith('https:');
@@ -190,6 +228,7 @@ const server = http.createServer(async (req, res) => {
       const map = await store.mapJson();
       return send(req, res, 200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'public, max-age=3600', ETag: map.etag, 'Access-Control-Allow-Origin': '*' }, map);
     }
+    if (await pages(req, res, url.pathname) !== null) return;
     return await serveStatic(req, res, url.pathname);
   } catch (err) {
     console.error('request failed:', req.url, err);

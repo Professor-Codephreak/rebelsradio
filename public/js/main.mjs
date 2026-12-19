@@ -88,7 +88,7 @@ async function boot() {
   globe.setLayer('stations', stations.xyz);
   const showCount = () => { $('count').textContent = `${stations.shown.toLocaleString()} stations on air. Spin the globe and pick a light.`; };
   showCount();
-  const baseTitle = document.title;
+  const baseTitle = 'RebelsRadio: travel the world of radio';
 
   // "Night there now": how high the sun is over a place, from the same vector that shades the globe.
   const skyOver = (s) => {
@@ -163,7 +163,7 @@ async function boot() {
 
   // ---- station card and playback -----------------------------------------
   const card = new Card($('card'), {
-    close: () => { card.close(); current = null; choice++; globe.setLayer('chosen', new Float32Array(0)); history.replaceState(null, '', location.pathname); },
+    close: () => { card.close(); current = null; choice++; globe.setLayer('chosen', new Float32Array(0)); history.replaceState(null, '', '/'); },
     listen: () => {
       if (!current?.play) return;
       if (player.station?.id === current.id && (player.state === 'playing' || player.state === 'loading')) player.stop();
@@ -175,7 +175,7 @@ async function boot() {
     tag: (t) => { q.value = t; q.focus(); runSearch(); },
     share: async () => {
       if (!current?.id) return;
-      const link = `${location.origin}/#station=${current.id}`;
+      const link = `${location.origin}/station/${current.id}`;
       if (navigator.share && matchMedia('(pointer: coarse)').matches) { // phones: the system share sheet
         try { await navigator.share({ title: `${current.name} on RebelsRadio`, url: link }); } catch { /* closed without sharing */ }
         return;
@@ -339,7 +339,7 @@ async function boot() {
     current = detail;
     card.setDetail(detail);
     card.setSaved(store.isSaved(detail.id));
-    history.replaceState(null, '', `#station=${detail.id}`);
+    history.replaceState(null, '', `/station/${detail.id}`);
     syncPlayer();
 
     if (play) player.play(detail);
@@ -373,7 +373,51 @@ async function boot() {
     savedBtn.setAttribute('aria-expanded', String(open));
     if (open) drawDrawer();
   }
-  savedBtn.addEventListener('click', () => toggleDrawer());
+  savedBtn.addEventListener('click', () => { toggleShare(false); toggleDrawer(); });
+
+  // ---- share ---------------------------------------------------------------
+  // Plain links to each service's own share page: nothing is loaded from them.
+  const sharePanel = $('share'), shareBtn = $('btn-share');
+  function shareWhat() {
+    const s = current?.id ? current : player.station?.id ? player.station : null;
+    return s
+      ? { url: `${location.origin}/station/${s.id}`, title: `${s.name} on RebelsRadio`, text: `Listening to ${s.name}${s.place || s.cc ? ` from ${whereText(s.place, s.cc)}` : ''} on RebelsRadio`, label: s.name }
+      : { url: `${location.origin}/`, title: baseTitle, text: 'Travel the world of radio: live stations on a globe you can spin', label: 'RebelsRadio' };
+  }
+  function drawShare() {
+    const { url, title, text, label } = shareWhat();
+    const u = encodeURIComponent(url), t = encodeURIComponent(text);
+    const places = [
+      ['X', `https://x.com/intent/post?text=${t}&url=${u}`],
+      ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+      ['WhatsApp', `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`],
+      ['Telegram', `https://t.me/share/url?url=${u}&text=${t}`],
+      ['Reddit', `https://www.reddit.com/submit?url=${u}&title=${encodeURIComponent(title)}`],
+      ['Email', `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${text}\n${url}`)}`],
+    ];
+    const copy = h('button', { type: 'button', class: 'row', text: 'Copy link', onclick: async () => {
+      try { await navigator.clipboard.writeText(url); copy.textContent = 'Link copied'; } catch { notify(url, true); }
+    } });
+    sharePanel.replaceChildren(
+      h('h2', { text: `Share ${label}` }),
+      h('p', { class: 'what', text: url.replace(/^https?:\/\//, '') }),
+      h('ul', {}, places.map(([name, href]) => h('li', {}, h('a', { class: 'row', href, target: '_blank', rel: 'noopener noreferrer', text: name }))), h('li', {}, copy)),
+    );
+  }
+  function toggleShare(open = sharePanel.hidden) {
+    sharePanel.hidden = !open;
+    shareBtn.setAttribute('aria-expanded', String(open));
+    if (open) drawShare();
+  }
+  shareBtn.addEventListener('click', async () => {
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { // phones: the system share sheet
+      const { url, title, text } = shareWhat();
+      try { await navigator.share({ title, text, url }); } catch { /* closed without sharing */ }
+      return;
+    }
+    toggleDrawer(false);
+    toggleShare();
+  });
   store.onChange(syncSaved);
   syncSaved();
 
@@ -470,7 +514,8 @@ async function boot() {
     const el = e.target;
     if (e.ctrlKey || e.metaKey || e.altKey || el === q || el.matches?.('input, textarea, select')) return;
     if (e.key === 'Escape') {
-      if (!drawer.hidden) { toggleDrawer(false); savedBtn.focus(); }
+      if (!sharePanel.hidden) { toggleShare(false); shareBtn.focus(); }
+      else if (!drawer.hidden) { toggleDrawer(false); savedBtn.focus(); }
       else if (card.isOpen) { $('card').querySelector('.close')?.click(); canvas.focus(); }
       return;
     }
@@ -495,8 +540,10 @@ async function boot() {
   });
 
   // ---- links to a station ----------------------------------------------------
+  // A station's address is /station/<id>; older links used #station=<id>.
+  const linkedId = () => (/^#station=([0-9a-f-]{36})$/i.exec(location.hash) || /^\/station\/([0-9a-f-]{36})\/?$/i.exec(location.pathname))?.[1];
   function fromHash() {
-    const id = /^#station=([0-9a-f-]{36})$/i.exec(location.hash)?.[1];
+    const id = linkedId();
     if (id && current?.id !== id) openStation({ id }, { fly: true }); // no autoplay without a tap
   }
   addEventListener('hashchange', fromHash);
@@ -504,7 +551,7 @@ async function boot() {
 
   // Back again? Put the last station in the player, one press from playing.
   const lastPlayed = store.recent[0];
-  if (lastPlayed && !location.hash) {
+  if (lastPlayed && !linkedId()) {
     getJson(`/api/station/${lastPlayed.id}`).then((d) => { player.cue(d); }, () => {});
   }
 }

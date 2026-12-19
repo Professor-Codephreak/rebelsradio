@@ -6,6 +6,7 @@ import { IcyReader, parseStreamTitle, decodeText, probe } from '../server/nowpla
 import { normalise, dedupe, toCompact, toMapJson, FLAG_HTTPS, FLAG_HLS } from '../server/ingest.mjs';
 import { nameAgrees, searchName } from '../server/wiki.mjs';
 import { encode, encodeDelta, simplify, labelPoint } from '../scripts/build-geo.mjs';
+import { homePage, stationPage, sitemap, robots } from '../server/pages.mjs';
 
 const listen = (handler) => new Promise((resolve) => {
   const srv = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(srv));
@@ -167,4 +168,26 @@ test('a name is placed at the centre of the largest part of a shape', () => {
   const c = labelPoint({ type: 'MultiPolygon', coordinates: [square(100, 50, 1), square(10, 20, 4)] });
   assert.deepEqual([c.lon, c.lat], [12, 22]);
   assert.equal(labelPoint({ type: 'Point', coordinates: [0, 0] }), null);
+});
+
+test('station pages carry their own tags and escape what stations send', () => {
+  const template = '<head><!--head:start--><title>x</title><!--head:end--></head><body><!--about--></body>';
+  const s = { id: '42c0308b-908d-4243-92e5-05d658ecb781', name: 'Radio <b>"Uno"</b> & $1', cc: 'AR', place: 'Salta', lat: -24.8, lon: -65.4,
+    tags: ['folk', '</script><script>alert(1)</script>'], lang: 'spanish', home: 'https://uno.example/', icon: 'http://insecure.example/logo.png' };
+  const html = stationPage(template, s, 'https://radio.example');
+  assert.match(html, /<title>Radio &lt;b&gt;&quot;Uno&quot;&lt;\/b&gt; &amp; \$1, Salta, Argentina: listen live \| RebelsRadio<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/radio\.example\/station\/42c0308b-908d-4243-92e5-05d658ecb781">/);
+  assert.match(html, /"@type":"RadioStation"/);
+  assert.ok(!html.includes('<b>') && !html.includes('<script>alert'), 'station text is never markup');
+  assert.ok(!html.includes('insecure.example'), 'only https logos are published');
+  assert.match(html, /<article class="sr" id="about">/);
+
+  const home = homePage(template, 'https://radio.example', 25101);
+  assert.match(home, /more than 25,000 live radio stations/);
+  assert.ok(!home.includes('noindex') && !home.includes('<!--about-->'));
+  assert.match(homePage(template, 'https://radio.example', 0, { missing: true }), /noindex/);
+
+  const map = sitemap([s], 'https://radio.example', Date.UTC(2026, 0, 2));
+  assert.match(map, /<loc>https:\/\/radio\.example\/station\/42c0308b-908d-4243-92e5-05d658ecb781<\/loc><lastmod>2026-01-02<\/lastmod>/);
+  assert.match(robots('https://radio.example'), /Sitemap: https:\/\/radio\.example\/sitemap\.xml/);
 });

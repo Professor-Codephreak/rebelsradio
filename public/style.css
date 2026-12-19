@@ -54,7 +54,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   letter-spacing: -0.01em;
   color: var(--pale);
 }
-.count { margin: 0.5rem 0 0; color: var(--pale-soft); font-size: 0.92rem; max-width: 30ch; }
+.tagline { margin: 0.35rem 0 0; font: 600 1.05rem/1.2 var(--display); font-stretch: condensed; letter-spacing: 0.01em; color: var(--glow); }
+.count { margin: 0.35rem 0 0; color: var(--pale-soft); font-size: 0.92rem; max-width: 30ch; }
 
 /* ---- search and tools --------------------------------------------------- */
 .tools { position: fixed; top: var(--edge); right: var(--edge); display: flex; gap: 8px; align-items: flex-start; }
@@ -100,6 +101,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   background: none; border: 0; border-radius: 3px;
 }
 .drawer .row:hover { background: rgba(160, 178, 255, 0.16); }
+.share { width: min(260px, calc(100vw - 2 * var(--edge))); }
+.share .what { margin: 0 0 8px; color: var(--pale-soft); font-size: 0.88rem; overflow-wrap: anywhere; }
+.share a.row { color: inherit; text-decoration: none; font-weight: 600; }
+.share .row { padding: 9px 8px; font-weight: 600; }
 .link { margin-top: 10px; padding: 0; background: none; border: 0; color: var(--pale-soft); text-decoration: underline; font-size: 0.86rem; }
 
 /* ---- station card ------------------------------------------------------- */
@@ -293,11 +298,12 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   .mast { max-width: none; right: var(--edge); }
   .wordmark { font-size: 1.55rem; }
   .count { display: none; }
-  .tools { top: calc(var(--edge) + 38px); left: var(--edge); flex-wrap: wrap; }
+  .tagline { font-size: 0.9rem; margin-top: 2px; }
+  .tools { top: calc(var(--edge) + 58px); left: var(--edge); flex-wrap: wrap; }
   .search { flex: 1 1 100%; width: auto; }
   .search input { font-size: 16px; } /* smaller text makes iOS zoom the page on focus */
   .tool { flex: 1; padding: 0 8px; height: 40px; font-size: 0.9rem; }
-  .drawer { top: calc(var(--edge) + 136px); max-height: calc(100dvh - var(--edge) - 136px - 70px); overscroll-behavior: contain; }
+  .drawer { top: calc(var(--edge) + 156px); max-height: calc(100dvh - var(--edge) - 156px - 70px); overscroll-behavior: contain; }
   .layer { top: var(--edge); left: auto; right: var(--edge); height: 30px; }
   .card {
     top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; z-index: 3;

@@ -1,7 +1,7 @@
 # Deploying RebelsRadio to a VPS
 
 Needs: Node 20 or newer, nginx, certbot, and a DNS `A` (and `AAAA`, if the
-VPS has IPv6) record for `rebelsradio.pythai.net` pointing at the server.
+VPS has IPv6) record for `radio.pythai.net` pointing at the server.
 There is nothing to `npm install`.
 
 ```sh
@@ -18,11 +18,16 @@ sudo systemctl enable --now rebelsradio
 curl -s localhost:8787/api/health        # {"ok":true,"stations":25000+,...}
 
 # 3. nginx + certificate
-sudo cp deploy/nginx.conf /etc/nginx/sites-available/rebelsradio.pythai.net
-sudo ln -s ../sites-available/rebelsradio.pythai.net /etc/nginx/sites-enabled/
-sudo certbot certonly --webroot -w /var/www/html -d rebelsradio.pythai.net
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/radio.pythai.net
+sudo ln -s ../sites-available/radio.pythai.net /etc/nginx/sites-enabled/
+sudo certbot certonly --webroot -w /var/www/html -d radio.pythai.net
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+On a server that runs Apache instead of nginx, use `deploy/apache.conf` in
+place of step 3's nginx file (`a2enmod proxy proxy_http headers ssl rewrite`,
+`a2ensite radio.pythai.net`). If port 8787 is already taken on the server,
+change `PORT` in the unit file and the port in the proxy lines to match.
 
 The first start downloads the station list (about a minute); after that it
 refreshes itself every 24 hours and keeps the previous list if a refresh fails.
@@ -46,6 +51,7 @@ they press Listen again. Logs: `journalctl -u rebelsradio -f`.
 | Name | Default | Meaning |
 |---|---|---|
 | `PORT`, `HOST` | `8787`, `127.0.0.1` | Where Node listens. |
+| `SITE_URL` | `https://radio.pythai.net` | Public address, used in canonical links, link previews, `robots.txt` and the sitemap. |
 | `DATA_DIR` | `./data` | Station list and Wikipedia cache. |
 | `TRUST_PROXY` | off | Set to `1` behind nginx so limits apply per listener. |
 | `APP_UA` | `globe-radio/0.1` | How the server identifies itself to the station directory, stations and Wikimedia. Wikimedia throttles anonymous callers hard; give a contact URL. |

@@ -36,8 +36,13 @@ npm run export     # rewrite stations.json from the current station list
   fading out over the last half minute. Press again to change or cancel.
 - A stream that drops while playing is reconnected up to twice before the
   station is reported as not answering.
-- "Copy link" gives a `#station=<uuid>` address that opens the same station.
-  A link opens the card but waits for a press on Listen (browsers block autoplay).
+- Every station has its own address, `/station/<id>`. "Copy link" on the card
+  copies it; a link opens the card but waits for a press on Listen (browsers
+  block autoplay). Older `#station=<id>` links still work.
+- "Share" in the top right offers X, Facebook, WhatsApp, Telegram, Reddit,
+  email and a copied link, for the open station or for the site. On a phone it
+  opens the system share sheet. These are plain links; nothing is loaded from
+  those services.
 - The shaded half of the globe is where it is night right now, and each
   station's card says whether it is day or night there.
 - "Borders and names" switches the geopolitical overlay (country and state
@@ -77,6 +82,17 @@ and the stars behind the globe are decoration, not a star chart.
 The day/night line uses the Astronomical Almanac's solar position formula
 (good to about a hundredth of a degree). Station positions are whatever the
 directory lists; some are a city or region centre rather than the studio.
+
+## Search engines and link previews
+
+The server writes each address's own title, description, canonical link,
+Open Graph and Twitter card tags and schema.org data into the page: the home
+page as a `WebSite` and `WebApplication`, each `/station/<id>` as a
+`RadioStation` with its place and styles. `/sitemap.xml` lists every station,
+`/robots.txt` points to it, and `SITE_URL` sets the public address (default
+`https://radio.pythai.net`). A station that is no longer listed answers 404
+with `noindex`. Icons, `manifest.webmanifest` and the 1200×630 preview image
+`og.png` are in `public/`.
 
 ## All stations as JSON
 

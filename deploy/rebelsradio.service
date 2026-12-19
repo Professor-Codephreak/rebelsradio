@@ -17,8 +17,9 @@ Environment=HOST=127.0.0.1
 Environment=PORT=8787
 Environment=TRUST_PROXY=1
 Environment=DATA_DIR=/var/lib/rebelsradio
+Environment=SITE_URL=https://radio.pythai.net
 # Wikimedia asks callers to identify themselves with a contact URL or address.
-Environment="APP_UA=RebelsRadio/0.1 (https://rebelsradio.pythai.net)"
+Environment="APP_UA=RebelsRadio/0.1 (https://radio.pythai.net)"
 
 # Lock the process down: it only needs its code (read-only) and its data dir.
 NoNewPrivileges=true

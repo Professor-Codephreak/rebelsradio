@@ -9,6 +9,8 @@ export const config = {
   dataDir: process.env.DATA_DIR || path.join(root, 'data'),
   host: process.env.HOST || '127.0.0.1',
   port: Number(process.env.PORT || 8787),
+  // The public address, used in canonical links, link previews and the sitemap.
+  siteUrl: (process.env.SITE_URL || 'https://radio.pythai.net').replace(/\/+$/, ''),
   // Sent to the station directory, to stations and to Wikimedia. Wikimedia asks
   // for a contact URL or address here; set APP_UA in production.
   userAgent: process.env.APP_UA || 'globe-radio/0.1',
