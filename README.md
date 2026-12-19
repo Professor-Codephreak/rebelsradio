@@ -17,12 +17,17 @@ npm run export     # rewrite stations.json from the current station list
 ## Using it
 
 - Drag to spin (north stays up), scroll or pinch to zoom, or use the + and − buttons.
-  Double click a spot to come closer to it. With the globe focused, arrow
+  On a touch screen, spread two fingers to zoom and move both to carry the
+  globe along. Double click or double tap a spot to come closer to it. With the globe focused, arrow
   keys move it and `+` / `-` zoom.
 - A scale bar on the left gives a round distance at the centre of the view,
   with the latitude and longitude under the pointer.
 - Click a light to open the station and start listening. Where lights overlap,
   the most listened-to station wins; the rest are listed under "Also on air nearby".
+- The station card can be moved and folded. Drag it by its heading to put it
+  where you want; double tap or double click it (or press the arrow next to
+  the close button) to fold it down to the name and Listen button, and again
+  to open it out. Its place and size are remembered.
 - Search by station, city, country or style. Matches stay lit while the rest dim.
   Countries and cities also come up as places: choose one to fly there.
 - Save keeps a station in this browser. "Saved" also lists what you played

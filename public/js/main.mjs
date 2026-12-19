@@ -101,8 +101,8 @@ async function boot() {
   const tip = $('tip');
   let hoverQueued = false, hoverAt = [-1, -1];
   const cam = new Camera(canvas, {
-    onTap: (x, y) => {
-      const hit = stations.pick(cam, x, y, 16);
+    onTap: (x, y, pointer) => {
+      const hit = stations.pick(cam, x, y, pointer === 'touch' ? 26 : 16); // a fingertip is wider than a cursor
       if (hit) openStation({ i: hit.i }, { play: true });
     },
     onHover: (x, y) => {
@@ -171,6 +171,7 @@ async function boot() {
     },
     save: () => { if (current?.id) card.setSaved(store.toggleSaved(current)); },
     next: () => playNext(),
+    layout: (state) => { store.card = state; },
     tag: (t) => { q.value = t; q.focus(); runSearch(); },
     share: async () => {
       if (!current?.id) return;
@@ -184,6 +185,10 @@ async function boot() {
       setTimeout(() => { if (card.isOpen) card.setShareLabel('Copy link'); }, 2500);
     },
   });
+
+  card.restore(store.card);
+  // Phones only start sound from a touch; see Player.prime().
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => player.prime(), { once: true, capture: true });
 
   const dock = new Dock($('dock'), {
     toggle: () => {

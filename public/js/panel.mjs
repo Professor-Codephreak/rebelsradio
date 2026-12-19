@@ -23,12 +23,96 @@ const initials = (name) => (name.match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).
 export class Card {
   station = null;
 
+  small = false;   // folded down to its heading
+  pos = null;      // { left, top } once the listener has moved it
+
   constructor(root, handlers) {
     this.root = root;
     this.on = handlers;
+    this.#bindMove();
+    addEventListener('resize', () => this.#place());
   }
 
   get isOpen() { return !this.root.hidden; }
+
+  /** Put the card back the way it was left: { small, left, top }. */
+  restore({ small, left, top } = {}) {
+    this.small = !!small;
+    this.root.classList.toggle('is-small', this.small);
+    if (Number.isFinite(left) && Number.isFinite(top)) this.pos = { left, top };
+  }
+
+  /** Fold the card down to its heading and Listen button, or open it out again. */
+  setSmall(small) {
+    this.small = small;
+    this.root.classList.toggle('is-small', small);
+    this.#showFold();
+    this.#place();
+    this.on.layout?.({ small: this.small, ...this.pos });
+  }
+
+  #showFold() {
+    const b = this.el?.fold;
+    if (!b) return;
+    b.setAttribute('aria-expanded', String(!this.small));
+    b.setAttribute('aria-label', this.small ? 'Show the whole card' : 'Fold the card small');
+    b.title = this.small ? 'Show the whole card (or double tap the card)' : 'Fold small (or double tap the card)';
+  }
+
+  // Keep a moved card on screen, whatever the window size.
+  #place(left = this.pos?.left, top = this.pos?.top) {
+    const root = this.root;
+    if (left === undefined || root.hidden) return;
+    const w = root.offsetWidth;
+    left = Math.round(Math.max(4, Math.min(innerWidth - w - 4, left)));
+    top = Math.round(Math.max(4, Math.min(innerHeight - 110, top)));
+    this.pos = { left, top };
+    root.classList.add('is-moved');
+    root.style.left = `${left}px`;
+    root.style.top = `${top}px`;
+    root.style.setProperty('--card-top', `${top}px`);
+  }
+
+  // Drag the heading to move the card; double tap anywhere on it to fold it.
+  #bindMove() {
+    const root = this.root;
+    let g = null, lastTap = null;
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || e.target.closest('button, a, input')) return;
+      const b = root.getBoundingClientRect();
+      g = { id: e.pointerId, x0: e.clientX, y0: e.clientY, left: b.left, top: b.top, moved: false,
+        handle: this.small || !!e.target.closest('.stripe, .card-head') };
+      // Hold on to the pointer from the start, so a quick flick off the card still moves it.
+      if (g.handle) try { root.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    });
+    root.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.id || !g.handle) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      if (!g.moved) {
+        if (Math.hypot(dx, dy) < 6) return;
+        g.moved = true;
+        root.classList.add('is-dragging');
+      }
+      this.#place(g.left + dx, g.top + dy);
+    });
+    const end = (e) => {
+      if (!g || e.pointerId !== g.id) return;
+      const was = g;
+      g = null;
+      root.classList.remove('is-dragging');
+      if (was.moved) { lastTap = null; this.on.layout?.({ small: this.small, ...this.pos }); return; }
+      if (e.type !== 'pointerup') return;
+      if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        lastTap = null;
+        this.setSmall(!this.small);
+        getSelection()?.removeAllRanges(); // a double click also selects a word
+      } else {
+        lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      }
+    };
+    root.addEventListener('pointerup', end);
+    root.addEventListener('pointercancel', end);
+  }
 
   close() {
     this.root.hidden = true;
@@ -51,9 +135,11 @@ export class Card {
     el.about = h('section', { class: 'about', hidden: true });
     el.facts = h('dl', { class: 'facts' });
     el.nearby = h('section', { class: 'nearby', hidden: true });
+    el.fold = h('button', { class: 'fold', type: 'button', onclick: () => this.setSmall(!this.small) });
 
     this.root.replaceChildren(
       h('div', { class: 'stripe', 'aria-hidden': 'true' }),
+      el.fold,
       h('button', { class: 'close', type: 'button', 'aria-label': 'Close station', text: '×', onclick: () => this.on.close() }),
       h('div', { class: 'card-body' },
         h('header', { class: 'card-head' },
@@ -78,6 +164,8 @@ export class Card {
     );
     this.root.hidden = false;
     this.root.scrollTop = 0;
+    this.#showFold();
+    this.#place();
     this.setPlayer('idle', '');
     this.setSaved(false);
     this.#facts();

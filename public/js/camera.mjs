@@ -24,6 +24,7 @@ export class Camera {
   #pointers = new Map();
   #drag = null;
   #lastInput = 0;
+  #lastTap = null;
   #reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(el, { onTap, onHover, onInteract }) {
@@ -132,7 +133,7 @@ export class Camera {
 
     el.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
-      el.setPointerCapture(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
       const [x, y] = pos(e);
       this.#pointers.set(e.pointerId, { x, y });
       this.#touched();
@@ -140,10 +141,20 @@ export class Camera {
       if (this.#pointers.size === 1) {
         this.#drag = { x0: x, y0: y, x, y, t0: e.timeStamp, t: e.timeStamp, moved: false };
       } else if (this.#pointers.size === 2) {
+        // Two fingers: spread or pinch to zoom, move both to carry the globe along.
         const [a, b] = [...this.#pointers.values()];
-        this.#drag = { pinch: Math.hypot(a.x - b.x, a.y - b.y), h: this.h, moved: true };
+        this.#drag = { pinch: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), h: this.h, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, moved: true };
       }
     });
+    el.addEventListener('contextmenu', (e) => e.preventDefault()); // a long press is not a menu request here
+
+    const pan = (dx, dy) => {
+      const k = this.pxPerRad;
+      const dLon = -dx / k / Math.max(0.25, Math.cos(this.lat)), dLat = dy / k;
+      this.lon += dLon;
+      this.lat = clamp(this.lat + dLat, -MAX_LAT, MAX_LAT);
+      return [dLon, dLat, k];
+    };
 
     el.addEventListener('pointermove', (e) => {
       const [x, y] = pos(e);
@@ -154,17 +165,17 @@ export class Camera {
       if (!g) return;
       if (g.pinch) {
         const [a, b] = [...this.#pointers.values()];
-        if (b) this.h = clamp(g.h * g.pinch / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), MIN_H, MAX_H);
+        if (!b) return;
+        this.h = clamp(g.h * g.pinch / Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), MIN_H, MAX_H);
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        pan(mx - g.mx, my - g.my);
+        g.mx = mx; g.my = my;
         return;
       }
       const dx = x - g.x, dy = y - g.y;
       if (!g.moved && Math.hypot(x - g.x0, y - g.y0) < 5) return;
       g.moved = true;
-      const k = this.pxPerRad;
-      const dLon = -dx / k / Math.max(0.25, Math.cos(this.lat));
-      const dLat = dy / k;
-      this.lon += dLon;
-      this.lat = clamp(this.lat + dLat, -MAX_LAT, MAX_LAT);
+      const [dLon, dLat, k] = pan(dx, dy);
       const gap = e.timeStamp - g.t;
       const dt = Math.max(8, gap);
       if (gap > 80) this.#vLon = this.#vLat = 0; // paused mid-drag: forget the earlier speed
@@ -179,12 +190,27 @@ export class Camera {
     const end = (e) => {
       const g = this.#drag;
       if (!this.#pointers.delete(e.pointerId)) return;
-      if (this.#pointers.size > 0) { this.#drag = null; this.#vLon = this.#vLat = 0; return; }
+      if (this.#pointers.size > 0) {
+        this.#vLon = this.#vLat = 0;
+        // One finger of two lifted: the one still down carries on dragging.
+        const [p] = [...this.#pointers.values()];
+        this.#drag = this.#pointers.size === 1 ? { x0: p.x, y0: p.y, x: p.x, y: p.y, t0: e.timeStamp, t: e.timeStamp, moved: true } : null;
+        return;
+      }
       this.#drag = null;
       if (!g) return;
       if (!g.moved && e.type === 'pointerup' && e.timeStamp - g.t0 < 600) {
         this.#vLon = this.#vLat = 0;
-        this.onTap?.(g.x0, g.y0);
+        const prev = this.#lastTap;
+        if (prev && e.timeStamp - prev.t < 340 && Math.hypot(g.x0 - prev.x, g.y0 - prev.y) < 30) {
+          // Double tap or double click: come closer to that spot.
+          this.#lastTap = null;
+          const at = this.unproject(g.x0, g.y0);
+          if (at) this.flyTo(at[0], at[1], clamp(this.h * 0.4, MIN_H, MAX_H));
+          return;
+        }
+        this.#lastTap = { x: g.x0, y: g.y0, t: e.timeStamp };
+        this.onTap?.(g.x0, g.y0, e.pointerType);
       } else if (e.timeStamp - g.t > 80 || this.#reduced.matches) {
         this.#vLon = this.#vLat = 0; // held still before letting go: no throw
       }
@@ -199,15 +225,6 @@ export class Camera {
       const delta = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
       this.zoomBy(Math.exp(clamp(delta, -300, 300) * 0.0016));
     }, { passive: false });
-
-    // Double click or double tap: come closer to that spot.
-    el.addEventListener('dblclick', (e) => {
-      const at = this.unproject(...pos(e));
-      if (!at) return;
-      e.preventDefault();
-      this.#touched();
-      this.flyTo(at[0], at[1], clamp(this.h * 0.4, MIN_H, MAX_H));
-    });
 
     el.addEventListener('keydown', (e) => {
       const step = 40 / this.pxPerRad;

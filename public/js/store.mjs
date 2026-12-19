@@ -6,8 +6,8 @@ const MAX_TRACKS = 60;
 function read() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], tracks: Array.isArray(d.tracks) ? d.tracks : [], volume: typeof d.volume === 'number' ? d.volume : 0.8, political: d.political !== false };
-  } catch { return { saved: [], recent: [], tracks: [], volume: 0.8, political: true }; }
+    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], tracks: Array.isArray(d.tracks) ? d.tracks : [], volume: typeof d.volume === 'number' ? d.volume : 0.8, political: d.political !== false, card: d.card && typeof d.card === 'object' ? d.card : {} };
+  } catch { return { saved: [], recent: [], tracks: [], volume: 0.8, political: true, card: {} }; }
 }
 
 const state = read();
@@ -27,6 +27,9 @@ export const store = {
   /** Whether borders and country/city names are drawn. On unless switched off. */
   get political() { return state.political; },
   set political(on) { state.political = !!on; write(); },
+  /** Where the station card was left: { small, left, top }. */
+  get card() { return state.card; },
+  set card(c) { state.card = c; write(); },
   isSaved(id) { return state.saved.some((s) => s.id === id); },
   toggleSaved(station) {
     const at = state.saved.findIndex((s) => s.id === station.id);

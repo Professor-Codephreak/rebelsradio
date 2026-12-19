@@ -16,6 +16,7 @@ export class Player extends EventTarget {
   #played = false;  // the current choice has produced sound at least once
   #retries = 0;
   #retryAt = 0;
+  #priming = false;
 
   constructor(volume) {
     super();
@@ -23,23 +24,44 @@ export class Player extends EventTarget {
     a.preload = 'none';
     a.volume = volume;
     a.addEventListener('playing', () => {
+      if (this.#priming) return;
       this.#played = true;
       if (performance.now() - this.#retryAt > 60000) this.#retries = 0;
       this.#set('playing');
     });
     a.addEventListener('waiting', () => {
-      if (this.state !== 'playing') return;
+      if (this.state !== 'playing' || this.#priming) return;
       this.#set('loading');
       this.#timer = setTimeout(() => this.#recover(), 12000); // stuck buffering
     });
-    a.addEventListener('error', () => { if (this.station && a.getAttribute('src')) this.#recover(); });
-    a.addEventListener('ended', () => { if (this.station && a.getAttribute('src')) this.#recover('The station ended its stream.'); });
+    a.addEventListener('error', () => { if (!this.#priming && this.station && a.getAttribute('src')) this.#recover(); });
+    a.addEventListener('ended', () => { if (!this.#priming && this.station && a.getAttribute('src')) this.#recover('The station ended its stream.'); });
   }
 
   static canPlay(station) { return !station.hls || canHls; }
 
   get muted() { return this.#audio.muted; }
   set muted(m) { this.#audio.muted = m; this.dispatchEvent(new Event('change')); }
+
+  /**
+   * Call from the first touch or key press. Phones only let a page start
+   * sound from inside a gesture, and a station starts a moment after the tap
+   * (once its details arrive); a blip of silence now keeps that allowed.
+   */
+  prime() {
+    const a = this.#audio;
+    if (this.#priming || a.getAttribute('src')) return;
+    this.#priming = true;
+    a.src = '/silence.wav';
+    const done = () => {
+      if (!this.#priming) return; // a station took over meanwhile
+      this.#priming = false;
+      a.pause();
+      a.removeAttribute('src');
+      a.load();
+    };
+    a.play().then(done, done);
+  }
 
   /** Make a station the current one without starting it (resume after a reload). */
   cue(station) {
@@ -88,6 +110,7 @@ export class Player extends EventTarget {
 
   async #start(station) {
     const a = this.#audio;
+    this.#priming = false;
     this.#set('loading');
     a.src = station.play;
     this.#timer = setTimeout(() => { if (this.state === 'loading') this.#recover(); }, 20000);
@@ -102,6 +125,7 @@ export class Player extends EventTarget {
 
   stop() {
     const a = this.#audio;
+    this.#priming = false;
     a.pause();
     a.removeAttribute('src');
     a.load(); // drops the connection instead of buffering a live stream forever
