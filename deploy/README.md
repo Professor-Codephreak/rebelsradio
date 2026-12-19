@@ -52,6 +52,18 @@ sudo rsync -a --delete --exclude data --exclude .git ./ /opt/rebelsradio/
 sudo systemctl restart rebelsradio
 ```
 
+From a working copy on another machine, the live site is updated with:
+
+```sh
+rsync -a --delete --exclude data --exclude .git --exclude .claude \
+  --exclude /stations.json --exclude node_modules ./ root@168.231.126.58:/opt/rebelsradio/
+ssh root@168.231.126.58 'chown -R root:root /opt/rebelsradio && systemctl restart rebelsradio'
+curl -s https://radio.pythai.net/api/health
+```
+
+A restart takes a few seconds; the log line `static files ready` means the
+map files are compressed and pages are fast again.
+
 Listeners on a relayed stream are cut off by a restart and reconnect when
 they press Listen again. Logs: `journalctl -u rebelsradio -f`.
 

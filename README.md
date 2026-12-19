@@ -1,5 +1,7 @@
 # RebelsRadio
 
+**Travel the world of radio.** Live at [radio.pythai.net](https://radio.pythai.net/).
+
 Live radio from around the world on a globe you can spin. Every light is a
 station: click one and it plays, with what is on air now and the station's
 background where Wikipedia has one.
@@ -18,8 +20,8 @@ npm run export     # rewrite stations.json from the current station list
 
 - Drag to spin (north stays up), scroll or pinch to zoom, or use the + and − buttons.
   On a touch screen, spread two fingers to zoom and move both to carry the
-  globe along. Double click or double tap a spot to come closer to it. With the globe focused, arrow
-  keys move it and `+` / `-` zoom.
+  globe along. Double click or double tap a spot to come closer to it. With
+  the globe focused, arrow keys move it and `+` / `-` zoom.
 - A scale bar on the left gives a round distance at the centre of the view,
   with the latitude and longitude under the pointer.
 - Click a light to open the station and start listening. Where lights overlap,
@@ -121,7 +123,8 @@ A running server publishes the current version of the same document at
 
 | Part | File | Notes |
 |---|---|---|
-| HTTP server, API, static files | `server/index.mjs` | Compression, ETags, security headers, rate limits |
+| HTTP server, API, static files | `server/index.mjs` | Compression (prepared at startup), ETags, security headers, rate limits |
+| Pages for search and previews | `server/pages.mjs` | Per-station titles, Open Graph and schema.org data, sitemap, robots |
 | Station list | `server/ingest.mjs`, `server/stations.mjs` | From the Radio Browser community directory; cleaned, de-duplicated, refreshed daily |
 | Now playing | `server/nowplaying.mjs` | Reads the title a station embeds in its stream |
 | Relay | `server/relay.mjs` | For http-only streams, which an https page may not play directly |
@@ -130,7 +133,9 @@ A running server publishes the current version of the same document at
 | Globe | `public/js/globe.mjs`, `camera.mjs` | Hand-written WebGL2; sphere ray-cast in a shader |
 | Place names | `public/js/labels.mjs` | 2D canvas over the globe |
 | Stations on the globe | `public/js/stations.mjs` | Picking, search, nearby |
-| Player, card, saved list | `public/js/player.mjs`, `panel.mjs`, `store.mjs` | Saved and recent stations stay in the browser |
+| Player, card, saved list | `public/js/player.mjs`, `panel.mjs`, `store.mjs` | Saved and recent stations, songs heard and the card's place stay in the browser |
+| Wiring, search, share, shortcuts | `public/js/main.mjs` | Share links are plain links to each service |
+| Icons and preview image | `public/favicon.*`, `icon-*.png`, `og.png`, `manifest.webmanifest` | |
 
 ## API
 
@@ -145,14 +150,24 @@ A running server publishes the current version of the same document at
 | `POST /api/click/:id` | Reports a play to the directory |
 | `GET /api/health` | Station count and relay load |
 | `GET /stations.json` | The full station map described above |
+| `GET /station/:id` | The page itself, with that station's title and preview tags (404 if delisted) |
+| `GET /sitemap.xml`, `GET /robots.txt` | Every station address, for search engines |
 
 ## Status
 
+Deployed at https://radio.pythai.net (December 2026); how it is set up is in
+`deploy/README.md`.
+
 Checked in desktop Chrome against live stations: globe, drag and zoom, click
-to play, search, saved and recent lists, station links, now playing, the
-Wikipedia background, the relay, Next, the overlay switch and the keyboard
-shortcuts. The phone layout was checked at phone width in a desktop browser;
-touch drag and pinch have not been tested on a device yet. Not deployed yet.
+to play, search and places, saved and recent lists, the song log, station
+links and pages, now playing, the Wikipedia background, the relay and its
+reconnect, Next, the sleep timer, the overlay switch, the share menu, the
+movable and foldable card, and the keyboard shortcuts.
+
+Not yet tested on a real device or service: touch gestures and the card on
+a phone (checked with simulated touch events and a phone-width layout only),
+the iPhone sound unlock, "Near me", the phone share sheet, and how preview
+cards render on each social network.
 
 ## Not built yet
 
