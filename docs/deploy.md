@@ -1,5 +1,7 @@
 # Deploying RebelsRadio to a VPS
 
+The service unit and the nginx and Apache site files are in [`deploy/`](../deploy/).
+
 Needs: Node 20 or newer, nginx, certbot, and a DNS `A` (and `AAAA`, if the
 VPS has IPv6) record for `radio.pythai.net` pointing at the server.
 There is nothing to `npm install`.
