@@ -181,7 +181,16 @@ export class Dock {
     this.title = h('span', { class: 'dock-title' });
     this.volume = h('input', { type: 'range', min: '0', max: '1', step: '0.01', 'aria-label': 'Volume', class: 'dock-volume' });
     this.volume.addEventListener('input', () => handlers.volume(Number(this.volume.value)));
-    root.replaceChildren(this.toggle, h('div', { class: 'dock-text' }, this.name, this.title), this.next, this.volume);
+    this.sleep = h('button', { class: 'dock-next dock-sleep', type: 'button', title: 'Stop playing after a while (T)', 'aria-pressed': 'false', onclick: () => handlers.sleep() });
+    root.replaceChildren(this.toggle, h('div', { class: 'dock-text' }, this.name, this.title), this.next, this.sleep, this.volume);
+    this.setSleep(0);
+  }
+
+  /** minutes left on the sleep timer; 0 when it is off. */
+  setSleep(minutes) {
+    this.sleep.textContent = minutes ? `${minutes} min` : 'Sleep';
+    this.sleep.setAttribute('aria-pressed', String(minutes > 0));
+    this.sleep.setAttribute('aria-label', minutes ? `Sleep timer: stops in ${minutes} minutes. Press to change.` : 'Sleep timer: off. Press to set.');
   }
 
   update({ station, state, title, volume, muted }) {
@@ -197,7 +206,12 @@ export class Dock {
   }
 }
 
-export function renderDrawer(root, { saved, recent, onPick, onClear }) {
+const clock = (at) => {
+  const d = new Date(at), today = new Date().toDateString() === d.toDateString();
+  return `${today ? '' : `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, `}${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+export function renderDrawer(root, { saved, recent, tracks, onPick, onClear, onClearTracks }) {
   const list = (items) => h('ul', {}, items.map((s) => h('li', {},
     h('button', { type: 'button', class: 'row', onclick: () => onPick(s) },
       h('span', { class: 'row-name', text: s.name }),
@@ -208,5 +222,13 @@ export function renderDrawer(root, { saved, recent, onPick, onClear }) {
     h('h2', { text: 'Recently played' }),
     recent.length ? list(recent) : h('p', { class: 'empty', text: 'Stations you listen to will show up here.' }),
     recent.length ? h('button', { type: 'button', class: 'link', text: 'Clear recently played', onclick: onClear }) : null,
+    h('h2', { text: 'Songs you heard' }),
+    tracks.length
+      ? h('ul', {}, tracks.map((t) => h('li', {},
+        h('button', { type: 'button', class: 'row', title: `Open ${t.station.name}`, onclick: () => onPick(t.station) },
+          h('span', { class: 'row-name', text: t.title }),
+          h('span', { class: 'row-meta', text: `${t.station.name}, ${clock(t.at)}` })))))
+      : h('p', { class: 'empty', text: 'When a station announces its songs, the ones you hear are kept here.' }),
+    tracks.length ? h('button', { type: 'button', class: 'link', text: 'Clear songs', onclick: onClearTracks }) : null,
   );
 }

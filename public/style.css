@@ -216,6 +216,8 @@ button { cursor: pointer; }
 .dock-next:hover { border-color: var(--pale-soft); }
 .dock-volume { flex: none; width: 92px; accent-color: var(--glow); }
 .dock.is-muted .dock-volume { opacity: 0.35; }
+.dock-sleep { min-width: 70px; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.dock-sleep[aria-pressed="true"] { border-color: var(--glow); color: var(--glow); }
 
 /* ---- small parts ---------------------------------------------------------- */
 .zoom { position: fixed; left: var(--edge); top: 50%; transform: translateY(-50%); display: grid; gap: 6px; }
@@ -229,6 +231,18 @@ button { cursor: pointer; }
 }
 .layer[aria-pressed="true"]::before { background: var(--glow); border-color: var(--glow); }
 .layer[aria-pressed="false"] { color: var(--pale-soft); }
+
+/* Map scale and the position under the pointer. */
+.scale {
+  position: fixed; left: var(--edge); top: calc(50% + 104px); pointer-events: none;
+  display: grid; gap: 3px; color: var(--pale-soft); font-size: 0.8rem; line-height: 1.3; font-variant-numeric: tabular-nums;
+}
+.scale-bar { display: block; height: 5px; border: solid var(--pale-soft); border-width: 0 1.5px 1.5px; }
+.coords { min-height: 1.3em; }
+.results .place .row-name::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 1px;
+  border: 1.5px solid var(--pale-soft); border-radius: 50%;
+}
 
 .tip {
   position: fixed; top: 0; left: 0; pointer-events: none; z-index: 4;
@@ -264,7 +278,9 @@ button { cursor: pointer; }
   .name { font-size: 1.5rem; }
   body:has(.dock:not([hidden])) .card { bottom: 57px; max-height: calc(56vh - 57px); }
   .dock-volume { display: none; }
-  .zoom { display: none; }
+  .zoom, .scale { display: none; }
+  .dock { gap: 8px; }
+  .dock-sleep { min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

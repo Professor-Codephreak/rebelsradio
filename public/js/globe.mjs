@@ -14,7 +14,24 @@ in vec2 vNdc; out vec4 o;
 uniform mat3 uRot; uniform float uDist; uniform vec2 uScale;
 uniform sampler2D uLand; uniform vec3 uSun;
 uniform sampler2D uDetail; uniform vec4 uBox; uniform float uDetailOn;
+uniform sampler2D uIce; uniform float uPx;       // uPx: radians per screen pixel
 const float PI = 3.141592653589793;
+
+float hash(vec3 p){
+  p = fract(p * vec3(443.897, 441.423, 437.195));
+  p += dot(p, p.yzx + 19.19);
+  return fract((p.x + p.y) * p.z);
+}
+// A sparse field of faint stars, fixed to the sky the globe turns in.
+vec3 stars(vec3 d){
+  vec3 cell = floor(d * 70.0);
+  float pick = hash(cell);
+  if (pick < 0.93) return vec3(0.0);
+  vec3 sp = normalize(cell + 0.25 + 0.5 * vec3(hash(cell + 1.7), hash(cell + 5.3), hash(cell + 9.1)));
+  float mag = (pick - 0.93) / 0.07;
+  float a = 1.0 - smoothstep(uPx * 0.5, uPx * (1.3 + mag), length(sp - d));
+  return mix(vec3(0.74, 0.82, 1.0), vec3(1.0, 0.93, 0.82), hash(cell + 3.3)) * a * (0.2 + 0.8 * mag * mag);
+}
 void main(){
   vec3 ro = vec3(0.0, 0.0, uDist);
   vec3 rd = normalize(vec3(vNdc.x / uScale.x, vNdc.y / uScale.y, -1.0));
@@ -49,6 +66,17 @@ void main(){
   vec3 soil = mix(vec3(0.118, 0.150, 0.330), vec3(0.330, 0.390, 0.660), day);
   vec3 col = mix(sea, soil, land);
 
+  // Ice sheets, glaciers and ice shelves.
+  float ice = smoothstep(0.35, 0.65, textureGrad(uIce, vec2(u1, v), gx, gy).r);
+  col = mix(col, mix(vec3(0.27, 0.33, 0.60), vec3(0.56, 0.64, 0.89), day), ice * 0.88);
+
+  // Sunlight glancing off open water, and a warm band along the day/night line.
+  vec3 toEye = normalize(ro - p);
+  float glint = pow(max(dot(p, normalize(uRot * uSun + toEye)), 0.0), 48.0);
+  col += vec3(1.0, 0.86, 0.62) * glint * (1.0 - land) * (1.0 - ice) * 0.2;
+  float dusk = (dot(m, uSun) - 0.03) / 0.10;
+  col += vec3(0.90, 0.42, 0.20) * exp(-dusk * dusk) * 0.045;
+
   // Graticule every 30 degrees.
   float fu = max(abs(gx.x) + abs(gy.x), 1e-7) * 12.0;
   float fv = max(abs(gx.y) + abs(gy.y), 1e-7) * 6.0;
@@ -56,11 +84,11 @@ void main(){
   float gLat = 1.0 - smoothstep(0.0, 1.3, abs(fract(v * 6.0 + 0.5) - 0.5) / fv);
   col += vec3(0.35, 0.45, 0.9) * 0.075 * max(gLon * cos(lat), gLat);
 
-  float facing = clamp(dot(p, normalize(ro - p)), 0.0, 1.0);
+  float facing = clamp(dot(p, toEye), 0.0, 1.0);
   col *= mix(0.62, 1.0, pow(facing, 0.55));
   col += vec3(0.40, 0.52, 1.0) * pow(1.0 - facing, 3.5) * 0.55;
 
-  vec3 space = vec3(0.027, 0.035, 0.090);
+  vec3 space = vec3(0.027, 0.035, 0.090) + (disc < 0.0 ? stars(transpose(uRot) * rd) : vec3(0.0));
   vec3 halo = space + vec3(0.36, 0.46, 1.0) * exp(-max(r - 1.0, 0.0) * 11.0) * 0.42;
   float inside = smoothstep(0.0, max(fwidth(r), 1e-6) * 1.5, 1.0 - r);
   o = vec4(mix(halo, col, inside), 1.0);
@@ -185,10 +213,9 @@ function segments(rings, closed) {
   return new Float32Array(out);
 }
 
-function landTexture(gl, land, lakes) {
-  const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const big = max >= 8192 && (navigator.deviceMemory ?? 4) >= 8 && !matchMedia('(pointer: coarse)').matches;
-  const W = big ? 8192 : 4096, H = W / 2;
+// A whole-world mask texture: `fill` polygons in white, `cut` ones removed.
+function maskTexture(gl, W, fill, cut = []) {
+  const H = W / 2;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d');
@@ -205,9 +232,9 @@ function landTexture(gl, land, lakes) {
     }
   };
   ctx.fillStyle = '#fff';
-  trace(land); ctx.fill('evenodd');
+  trace(fill); ctx.fill('evenodd');
   ctx.fillStyle = '#000';
-  trace(lakes); ctx.fill('nonzero');
+  if (cut.length) { trace(cut); ctx.fill('nonzero'); }
 
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -271,7 +298,9 @@ export class Globe {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-    this.tex = landTexture(gl, geo.land, geo.lakes);
+    const roomy = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && (navigator.deviceMemory ?? 4) >= 8 && !matchMedia('(pointer: coarse)').matches;
+    this.tex = maskTexture(gl, roomy ? 8192 : 4096, geo.land, geo.lakes);
+    this.iceTex = maskTexture(gl, roomy ? 4096 : 2048, geo.ice ?? []);
     // Regional detail mask; a blank pixel until the 1:10m data arrives.
     this.detailTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.detailTex);
@@ -404,6 +433,10 @@ export class Globe {
       const b = this.box;
       gl.uniform4f(this.quad.u.uBox, b.lon * RAD, b.lat * RAD, 1 / (2 * b.halfLon * RAD), 1 / (2 * b.halfLat * RAD));
     }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.iceTex);
+    gl.uniform1i(this.quad.u.uIce, 2);
+    gl.uniform1f(this.quad.u.uPx, 2 / (cam.scale[1] * this.canvas.height));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.uniform1i(this.quad.u.uLand, 0);

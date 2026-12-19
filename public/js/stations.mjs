@@ -5,7 +5,7 @@ import { lonLatToXyz } from './globe.mjs';
 export const FLAG_HTTPS = 1;
 export const FLAG_HLS = 2;
 
-const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+export const fold = (s) => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 let regionNames = null;
 try { regionNames = new Intl.DisplayNames(undefined, { type: 'region' }); } catch { /* older browsers */ }
 

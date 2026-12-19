@@ -19,6 +19,8 @@ const LAYERS = [
   { src: 'ne_50m_land.geojson', dest: 'land.bin' },
   { src: 'ne_50m_lakes.geojson', dest: 'lakes.bin', keep: (f) => (f.properties?.scalerank ?? 0) <= 3 },
   { src: 'ne_50m_admin_0_boundary_lines_land.geojson', dest: 'borders.bin' },
+  // Ice sheets, glaciers and the Antarctic ice shelves, tinted on the globe.
+  { src: ['ne_50m_glaciated_areas.geojson', 'ne_50m_antarctic_ice_shelves_polys.geojson'], dest: 'ice.bin' },
   { src: ['ne_10m_land.geojson', 'ne_10m_minor_islands.geojson'], dest: 'land10.bin', detail: true, closed: true },
   { src: 'ne_10m_lakes.geojson', dest: 'lakes10.bin', detail: true, closed: true },
   { src: 'ne_10m_admin_0_boundary_lines_land.geojson', dest: 'borders10.bin', detail: true },

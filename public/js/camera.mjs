@@ -46,7 +46,7 @@ export class Camera {
   }
 
   /** Screen pixels per radian of surface, at the centre of the view. */
-  get #pxPerRad() { return (this.height / 2) * this.scale[1] / this.h; }
+  get pxPerRad() { return (this.height / 2) * this.scale[1] / this.h; }
 
   flyTo(lonDeg, latDeg, h) {
     const to = { lon: lonDeg * RAD, lat: clamp(latDeg * RAD, -MAX_LAT, MAX_LAT), h: h ?? Math.min(this.h, 0.9) };
@@ -79,7 +79,7 @@ export class Camera {
         this.lat = clamp(this.lat + this.#vLat * dt, -MAX_LAT, MAX_LAT);
         const decay = Math.exp(-dt / 260);
         this.#vLon *= decay; this.#vLat *= decay;
-        if (Math.hypot(this.#vLon, this.#vLat) * this.#pxPerRad < 0.004) this.#vLon = this.#vLat = 0;
+        if (Math.hypot(this.#vLon, this.#vLat) * this.pxPerRad < 0.004) this.#vLon = this.#vLat = 0;
       } else if (this.spinning) {
         this.lon += dt * 0.000035;
       }
@@ -104,6 +104,19 @@ export class Camera {
       ((r[0] * x + r[3] * y + r[6] * z) * this.scale[0] * k * 0.5 + 0.5) * this.width,
       (0.5 - (r[1] * x + r[4] * y + r[7] * z) * this.scale[1] * k * 0.5) * this.height,
     ];
+  }
+
+  /** Screen point -> [lon, lat] in degrees on the globe, or null over space. */
+  unproject(px, py) {
+    const dx = (px / this.width * 2 - 1) / this.scale[0], dy = (1 - py / this.height * 2) / this.scale[1];
+    const n = 1 / Math.hypot(dx, dy, 1), d = this.dist;
+    const b = -d * n; // ray origin (0, 0, d) dotted with its direction
+    const disc = b * b - (d * d - 1);
+    if (disc < 0) return null;
+    const t = -b - Math.sqrt(disc);
+    const vx = dx * n * t, vy = dy * n * t, vz = d - n * t, r = this.rot;
+    const x = r[0] * vx + r[1] * vy + r[2] * vz, y = r[3] * vx + r[4] * vy + r[5] * vz, z = r[6] * vx + r[7] * vy + r[8] * vz;
+    return [Math.atan2(x, z) / RAD, Math.asin(clamp(y, -1, 1)) / RAD];
   }
 
   #touched() {
@@ -147,7 +160,7 @@ export class Camera {
       const dx = x - g.x, dy = y - g.y;
       if (!g.moved && Math.hypot(x - g.x0, y - g.y0) < 5) return;
       g.moved = true;
-      const k = this.#pxPerRad;
+      const k = this.pxPerRad;
       const dLon = -dx / k / Math.max(0.25, Math.cos(this.lat));
       const dLat = dy / k;
       this.lon += dLon;
@@ -187,8 +200,17 @@ export class Camera {
       this.zoomBy(Math.exp(clamp(delta, -300, 300) * 0.0016));
     }, { passive: false });
 
+    // Double click or double tap: come closer to that spot.
+    el.addEventListener('dblclick', (e) => {
+      const at = this.unproject(...pos(e));
+      if (!at) return;
+      e.preventDefault();
+      this.#touched();
+      this.flyTo(at[0], at[1], clamp(this.h * 0.4, MIN_H, MAX_H));
+    });
+
     el.addEventListener('keydown', (e) => {
-      const step = 40 / this.#pxPerRad;
+      const step = 40 / this.pxPerRad;
       const moves = {
         ArrowLeft: () => { this.lon -= step / Math.max(0.25, Math.cos(this.lat)); },
         ArrowRight: () => { this.lon += step / Math.max(0.25, Math.cos(this.lat)); },

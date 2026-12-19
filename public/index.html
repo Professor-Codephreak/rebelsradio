@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<canvas id="globe" tabindex="0" aria-label="Globe of radio stations. Drag to spin, scroll or pinch to zoom, arrow keys to move, plus and minus to zoom."></canvas>
+<canvas id="globe" tabindex="0" aria-label="Globe of radio stations. Drag to spin, scroll or pinch to zoom, double click to come closer, arrow keys to move, plus and minus to zoom."></canvas>
 
 <canvas id="labels" aria-hidden="true"></canvas>
 
@@ -21,10 +21,10 @@
 
 <div class="tools">
   <div class="search" role="search">
-    <label class="sr" for="q">Find a station, city or style</label>
-    <input id="q" type="search" placeholder="Find a station, city or style" title="Search (/)" autocomplete="off" spellcheck="false"
+    <label class="sr" for="q">Find a station, place or style</label>
+    <input id="q" type="search" placeholder="Find a station, place or style" title="Search (/)" autocomplete="off" spellcheck="false"
            role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
-    <ul id="results" class="results" role="listbox" aria-label="Matching stations" hidden></ul>
+    <ul id="results" class="results" role="listbox" aria-label="Matching places and stations" hidden></ul>
   </div>
   <button id="btn-near" class="tool" type="button">Near me</button>
   <button id="btn-random" class="tool" type="button" title="Play a random station (R)">Surprise me</button>
@@ -40,6 +40,12 @@
   <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
 </div>
 <button id="btn-political" class="tool layer" type="button" aria-pressed="true" title="Show or hide borders, countries and cities (B)">Borders and names</button>
+
+<div id="scale" class="scale" title="Distance at the centre of the view" hidden>
+  <span id="scale-bar" class="scale-bar"></span>
+  <span id="scale-text"></span>
+  <span id="coords" class="coords"></span>
+</div>
 
 <div id="dock" class="dock" hidden></div>
 <div id="tip" class="tip" hidden></div>

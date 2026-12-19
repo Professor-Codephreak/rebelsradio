@@ -1,6 +1,6 @@
 import { Globe, decodeRings, lonLatToXyz, sunVector } from './globe.mjs';
 import { Camera } from './camera.mjs';
-import { Stations, whereText } from './stations.mjs';
+import { Stations, whereText, fold } from './stations.mjs';
 import { Player } from './player.mjs';
 import { Card, Dock, renderDrawer, h } from './panel.mjs';
 import { store } from './store.mjs';
@@ -9,6 +9,7 @@ import { Labels } from './labels.mjs';
 const $ = (id) => document.getElementById(id);
 const canvas = $('globe');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const coordText = (lon, lat) => `${Math.abs(lat).toFixed(2)}\u00b0${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(2)}\u00b0${lon >= 0 ? 'E' : 'W'}`;
 
 let noticeTimer = 0;
 function notify(text, sticky = false) {
@@ -27,12 +28,12 @@ async function getJson(url, init) {
 }
 
 async function loadGeo() {
-  const [land, lakes, borders] = await Promise.all(['land', 'lakes', 'borders'].map(async (name) => {
+  const [land, lakes, borders, ice] = await Promise.all(['land', 'lakes', 'borders', 'ice'].map(async (name) => {
     const res = await fetch(`/geo/${name}.bin`);
     if (!res.ok) throw new Error('The map could not be loaded.');
     return decodeRings(await res.arrayBuffer());
   }));
-  return { land, lakes, borders };
+  return { land, lakes, borders, ice };
 }
 
 async function boot() {
@@ -52,6 +53,7 @@ async function boot() {
   const player = new Player(store.volume);
   const view = { dim: false, pulse: 0.5, sun: sunVector(), political: store.political };
   let labels = null;
+  let places = [];          // countries and cities the search box can fly to
   let current = null;       // station shown in the card (detail record once loaded)
   let choice = 0;           // increments with every selection; stale replies are dropped
   let nowTitle = '';        // track title of the station that is playing
@@ -63,6 +65,11 @@ async function boot() {
   fetch('/geo/labels.json').then((res) => (res.ok ? res.json() : Promise.reject())).then((data) => {
     labels = new Labels($('labels'), data);
     labels.resize(cam.width, cam.height);
+    places = [
+      ...data.countries.map(([name, lon, lat, rank]) => ({ name, key: fold(name), lon, lat, what: 'Country', h: rank <= 2 ? 1.0 : rank <= 4 ? 0.6 : 0.3 })),
+      ...data.cities.map(([name, lon, lat, , cap]) => ({ name, key: fold(name), lon, lat, what: `${cap ? 'Capital city' : 'Town or city'}, ${coordText(lon, lat)}`, h: 0.12 })),
+    ];
+    if (document.activeElement === q && q.value.trim().length >= 2) runSearch(); // typed before the names arrived
   }, () => { /* the globe works without names */ });
 
   const politicalBtn = $('btn-political');
@@ -106,6 +113,8 @@ async function boot() {
         hoverQueued = false;
         const hit = hoverAt[0] >= 0 ? stations.pick(cam, hoverAt[0], hoverAt[1], 9) : null;
         canvas.classList.toggle('is-over', !!hit);
+        const at = hoverAt[0] >= 0 ? cam.unproject(hoverAt[0], hoverAt[1]) : null;
+        $('coords').textContent = at ? coordText(at[0], at[1]) : '';
         tip.hidden = !hit;
         if (!hit) return;
         const s = stations.brief(hit.i);
@@ -126,10 +135,25 @@ async function boot() {
   $('zoom-in').addEventListener('click', () => cam.zoomBy(0.7));
   $('zoom-out').addEventListener('click', () => cam.zoomBy(1 / 0.7));
 
+  // Map scale: a round distance and how long it is on screen at the centre.
+  let scaleKey = '';
+  function showScale() {
+    const key = `${cam.h.toFixed(4)},${cam.height}`;
+    if (key === scaleKey) return;
+    scaleKey = key;
+    const kmPerPx = 6371 / cam.pxPerRad;
+    const raw = 100 * kmPerPx, pow = 10 ** Math.floor(Math.log10(raw)), m = raw / pow;
+    const km = (m >= 5 ? 5 : m >= 2 ? 2 : 1) * pow;
+    $('scale-bar').style.width = `${Math.round(km / kmPerPx)}px`;
+    $('scale-text').textContent = km >= 1 ? `${km.toLocaleString()} km` : `${Math.round(km * 1000)} m`;
+    $('scale').hidden = false;
+  }
+
   let last = performance.now();
   function frame(t) {
     cam.update(Math.min(64, t - last));
     last = t;
+    showScale();
     view.pulse = reducedMotion.matches ? 0.55 : Math.max(0.03, (t / 1800) % 1);
     globe.render(cam, view);
     labels?.draw(cam, view.political);
@@ -151,6 +175,10 @@ async function boot() {
     share: async () => {
       if (!current?.id) return;
       const link = `${location.origin}/#station=${current.id}`;
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { // phones: the system share sheet
+        try { await navigator.share({ title: `${current.name} on RebelsRadio`, url: link }); } catch { /* closed without sharing */ }
+        return;
+      }
       try { await navigator.clipboard.writeText(link); card.setShareLabel('Link copied'); }
       catch { notify(link, true); }
       setTimeout(() => { if (card.isOpen) card.setShareLabel('Copy link'); }, 2500);
@@ -165,7 +193,36 @@ async function boot() {
     open: () => { if (player.station) openStation({ id: player.station.id }, { fly: true }); },
     next: () => playNext(),
     volume: (v) => { player.volume = v; store.volume = v; if (player.muted) player.muted = false; },
+    sleep: () => cycleSleep(),
   });
+
+  // Sleep timer: each press picks the next length; the sound fades out at the end.
+  const SLEEP_MINUTES = [0, 15, 30, 60, 90];
+  let sleepStep = 0, sleepAt = 0, sleepTick = 0;
+  function setSleep(minutes) {
+    clearInterval(sleepTick);
+    sleepStep = Math.max(0, SLEEP_MINUTES.indexOf(minutes));
+    sleepAt = minutes ? Date.now() + minutes * 60000 : 0;
+    player.volume = store.volume;
+    dock.setSleep(minutes);
+    if (!minutes) return;
+    sleepTick = setInterval(() => {
+      const left = sleepAt - Date.now();
+      if (left <= 0) {
+        player.stop();
+        setSleep(0);
+        notify('The sleep timer stopped the radio.');
+        return;
+      }
+      if (left < 30000) player.volume = store.volume * left / 30000;
+      dock.setSleep(Math.ceil(left / 60000));
+    }, 1000);
+  }
+  function cycleSleep() {
+    const minutes = SLEEP_MINUTES[(sleepStep + 1) % SLEEP_MINUTES.length];
+    setSleep(minutes);
+    notify(minutes ? `The radio stops in ${minutes} minutes.` : 'Sleep timer off.');
+  }
 
   // "Next": walk outward through the stations around the one playing,
   // most listened-to first, without repeating any already heard this visit.
@@ -185,7 +242,7 @@ async function boot() {
 
   function syncPlayer() {
     const s = player.station;
-    dock.update({ station: s, state: player.state, title: nowTitle, volume: player.volume, muted: player.muted });
+    dock.update({ station: s, state: player.state, title: nowTitle, volume: store.volume, muted: player.muted });
     document.title = s && player.state === 'playing' ? `${nowTitle ? `${nowTitle} \u2013 ` : ''}${s.name} | RebelsRadio` : baseTitle;
     if (current && card.isOpen) {
       const mine = s?.id === current.id;
@@ -197,6 +254,7 @@ async function boot() {
         store.addRecent(s);
         fetch(`/api/click/${s.id}`, { method: 'POST' }).catch(() => {});
       }
+      if (nowTitle && fold(nowTitle) !== fold(s.name)) store.addTrack(nowTitle, s);
       if ('mediaSession' in navigator) {
         navigator.mediaSession.metadata = new MediaMetadata({ title: nowTitle || s.name, artist: nowTitle ? s.name : whereText(s.place, s.cc) });
       }
@@ -219,6 +277,7 @@ async function boot() {
     navigator.mediaSession.setActionHandler('play', () => player.station && player.play(player.station));
     navigator.mediaSession.setActionHandler('pause', () => player.stop());
     navigator.mediaSession.setActionHandler('stop', () => player.stop());
+    try { navigator.mediaSession.setActionHandler('nexttrack', () => playNext()); } catch { /* not offered here */ }
   }
 
   async function refreshNowPlaying() {
@@ -298,9 +357,10 @@ async function boot() {
   }
   function drawDrawer() {
     renderDrawer(drawer, {
-      saved: store.saved, recent: store.recent,
+      saved: store.saved, recent: store.recent, tracks: store.tracks,
       onPick: (s) => { toggleDrawer(false); openStation({ id: s.id }, { play: true, fly: true }); },
       onClear: () => store.clearRecent(),
+      onClearTracks: () => store.clearTracks(),
     });
   }
   function toggleDrawer(open = drawer.hidden) {
@@ -315,7 +375,7 @@ async function boot() {
   // ---- search --------------------------------------------------------------
   const q = $('q'), results = $('results');
   const STYLES = ['jazz', 'news', 'rock', 'classical', 'electronic', 'hip hop', 'reggae', 'folk', 'talk', 'ambient', 'latin', 'community radio'];
-  let found = [], active = -1;
+  let found = [], options = [], active = -1; // options: what Enter and the arrow keys choose from
   function closeResults() { results.hidden = true; q.setAttribute('aria-expanded', 'false'); active = -1; }
   function choose(i) {
     q.value = '';
@@ -323,10 +383,16 @@ async function boot() {
     q.blur();
     openStation({ i }, { play: true, fly: true });
   }
+  function goTo(place) {
+    q.value = '';
+    runSearch();
+    q.blur();
+    cam.flyTo(place.lon, place.lat, place.h);
+  }
   function runSearch() {
     const text = q.value.trim();
     if (text.length < 2) {
-      found = [];
+      found = []; options = [];
       view.dim = false;
       globe.setLayer('matches', new Float32Array(0));
       if (document.activeElement !== q) return closeResults();
@@ -341,13 +407,20 @@ async function boot() {
     view.dim = true;
     globe.setLayer('matches', stations.subset(found));
     active = -1;
-    const items = found.slice(0, 8).map((i, k) => {
-      const s = stations.brief(i);
-      return h('li', { role: 'option', id: `opt-${k}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); choose(i); } },
-        h('span', { class: 'row-name', text: s.name }), h('span', { class: 'row-meta', text: whereText(s.place, s.cc) }));
-    });
-    const summary = found.length === 0 ? 'No station matches. Try a city, a country or a style such as jazz.'
-      : found.length > 8 ? `${found.length >= 4000 ? 'Over 4,000' : found.length.toLocaleString()} matches are lit on the globe.` : '';
+    // Places first (an exact name before longer ones), then stations.
+    const want = fold(text);
+    const spots = places.filter((p) => p.key.startsWith(want)).sort((a, b) => (a.key !== want) - (b.key !== want)).slice(0, 3);
+    options = [
+      ...spots.map((p) => ({ cls: 'place', name: p.name, meta: `${p.what}. Go there`, run: () => goTo(p) })),
+      ...found.slice(0, 8 - spots.length).map((i) => {
+        const s = stations.brief(i);
+        return { name: s.name, meta: whereText(s.place, s.cc), run: () => choose(i) };
+      }),
+    ];
+    const items = options.map((o, k) => h('li', { role: 'option', class: o.cls, id: `opt-${k}`, 'aria-selected': 'false', onpointerdown: (e) => { e.preventDefault(); o.run(); } },
+      h('span', { class: 'row-name', text: o.name }), h('span', { class: 'row-meta', text: o.meta })));
+    const summary = found.length === 0 ? (spots.length ? 'No station matches that name.' : 'Nothing matches. Try a city, a country or a style such as jazz.')
+      : found.length > options.length - spots.length ? `${found.length >= 4000 ? 'Over 4,000' : found.length.toLocaleString()} matches are lit on the globe.` : '';
     results.replaceChildren(...items, summary ? h('li', { class: 'results-note', role: 'presentation', text: summary }) : '');
     results.hidden = false;
     q.setAttribute('aria-expanded', 'true');
@@ -356,7 +429,7 @@ async function boot() {
   q.addEventListener('focus', runSearch);
   q.addEventListener('blur', () => setTimeout(closeResults, 120));
   q.addEventListener('keydown', (e) => {
-    const shown = Math.min(found.length, 8);
+    const shown = options.length;
     if (e.key === 'Escape') { q.value = ''; runSearch(); return; }
     if (!shown || results.hidden) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -366,7 +439,7 @@ async function boot() {
       q.setAttribute('aria-activedescendant', `opt-${active}`);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      choose(found[Math.max(0, active)]);
+      options[Math.max(0, active)].run();
     }
   });
 
@@ -398,11 +471,16 @@ async function boot() {
     }
     const onControl = el.matches?.('button, a');
     const shortcuts = {
-      ' ': () => { if (onControl) return false; const s = player.station ?? current; if (!s?.play) return false;
-        if (player.station && (player.state === 'playing' || player.state === 'loading')) player.stop(); else player.play(s); },
+      ' ': () => { // stop what is playing; otherwise play the open card, or the station waiting in the player
+        if (onControl) return false;
+        if (player.station && (player.state === 'playing' || player.state === 'loading')) return player.stop();
+        const s = current?.play ? current : player.station;
+        if (!s?.play) return false;
+        player.play(s); },
       n: () => playNext(),
       s: () => { if (current?.id) card.setSaved(store.toggleSaved(current)); },
       m: () => { player.muted = !player.muted; notify(player.muted ? 'Muted' : 'Sound on'); },
+      t: () => cycleSleep(),
       r: () => $('btn-random').click(),
       b: () => politicalBtn.click(),
       '/': () => q.focus(),

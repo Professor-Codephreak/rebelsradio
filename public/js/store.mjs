@@ -1,12 +1,13 @@
 // Saved stations, listening history and volume, kept in this browser only.
 const KEY = 'rebelsradio.v1';
 const MAX_RECENT = 30;
+const MAX_TRACKS = 60;
 
 function read() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], volume: typeof d.volume === 'number' ? d.volume : 0.8, political: d.political !== false };
-  } catch { return { saved: [], recent: [], volume: 0.8, political: true }; }
+    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], tracks: Array.isArray(d.tracks) ? d.tracks : [], volume: typeof d.volume === 'number' ? d.volume : 0.8, political: d.political !== false };
+  } catch { return { saved: [], recent: [], tracks: [], volume: 0.8, political: true }; }
 }
 
 const state = read();
@@ -38,5 +39,14 @@ export const store = {
     write();
   },
   clearRecent() { state.recent = []; write(); },
+  /** Songs heard, newest first: { title, at, station }. */
+  get tracks() { return state.tracks; },
+  addTrack(title, station) {
+    const last = state.tracks[0];
+    if (!title || (last && last.title === title && last.station.id === station.id)) return;
+    state.tracks = [{ title, at: Date.now(), station: entry(station) }, ...state.tracks].slice(0, MAX_TRACKS);
+    write();
+  },
+  clearTracks() { state.tracks = []; write(); },
   onChange(fn) { listeners.add(fn); },
 };

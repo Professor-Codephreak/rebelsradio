@@ -17,11 +17,20 @@ npm run export     # rewrite stations.json from the current station list
 ## Using it
 
 - Drag to spin (north stays up), scroll or pinch to zoom, or use the + and − buttons.
-  With the globe focused, arrow keys move it and `+` / `-` zoom.
+  Double click a spot to come closer to it. With the globe focused, arrow
+  keys move it and `+` / `-` zoom.
+- A scale bar on the left gives a round distance at the centre of the view,
+  with the latitude and longitude under the pointer.
 - Click a light to open the station and start listening. Where lights overlap,
   the most listened-to station wins; the rest are listed under "Also on air nearby".
 - Search by station, city, country or style. Matches stay lit while the rest dim.
-- Save keeps a station in this browser. "Saved" also lists what you played recently.
+  Countries and cities also come up as places: choose one to fly there.
+- Save keeps a station in this browser. "Saved" also lists what you played
+  recently and the songs you heard, where the station announces them.
+- "Sleep" in the player stops the radio after 15, 30, 60 or 90 minutes,
+  fading out over the last half minute. Press again to change or cancel.
+- A stream that drops while playing is reconnected up to twice before the
+  station is reported as not answering.
 - "Copy link" gives a `#station=<uuid>` address that opens the same station.
   A link opens the card but waits for a press on Listen (browsers block autoplay).
 - The shaded half of the globe is where it is night right now, and each
@@ -36,7 +45,7 @@ npm run export     # rewrite stations.json from the current station list
 - "Near me" flies to your location if you allow it.
 - When you come back, the last station you played is waiting in the player.
 - Keys: `Space` play or stop, `N` next nearby, `S` save, `M` mute,
-  `R` surprise me, `B` borders and names, `/` search, `Esc` close.
+  `T` sleep timer, `R` surprise me, `B` borders and names, `/` search, `Esc` close.
 
 ## The map
 
@@ -55,6 +64,10 @@ Names come from the same source: 242 countries, about 7,300 towns and
 cities, seas and oceans, and landforms such as ranges and deserts. More
 appear as you come closer, and a name is left out rather than drawn over
 another. Towns are open rings so they are never mistaken for stations.
+
+Ice sheets, glaciers and the Antarctic ice shelves (Natural Earth 1:50m) are
+tinted paler than the land. Sunlight glints off open water facing the sun,
+and the stars behind the globe are decoration, not a star chart.
 
 The day/night line uses the Astronomical Almanac's solar position formula
 (good to about a hundredth of a degree). Station positions are whatever the
