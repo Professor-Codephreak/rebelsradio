@@ -1,0 +1,37 @@
+[Unit]
+Description=RebelsRadio (Node)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rebelsradio
+Group=rebelsradio
+WorkingDirectory=/opt/rebelsradio
+ExecStart=/usr/bin/node server/index.mjs
+Restart=always
+RestartSec=3
+
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=8787
+Environment=TRUST_PROXY=1
+Environment=DATA_DIR=/var/lib/rebelsradio
+# Wikimedia asks callers to identify themselves with a contact URL or address.
+Environment="APP_UA=RebelsRadio/0.1 (https://rebelsradio.pythai.net)"
+
+# Lock the process down: it only needs its code (read-only) and its data dir.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StateDirectory=rebelsradio
+ReadWritePaths=/var/lib/rebelsradio
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

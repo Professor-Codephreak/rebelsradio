@@ -1,0 +1,14 @@
+{
+  "name": "rebelsradio",
+  "version": "0.1.0",
+  "description": "Global radio on a spinning globe. No npm dependencies.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "ingest": "node server/ingest.mjs",
+    "geo": "node scripts/build-geo.mjs",
+    "test": "node --test"
+  }
+}

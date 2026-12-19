@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RebelsRadio: live radio from around the world</title>
+<meta name="description" content="Spin the globe and listen to live radio stations from every corner of the world.">
+<meta name="theme-color" content="#070917">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="globe" tabindex="0" aria-label="Globe of radio stations. Drag to spin, scroll or pinch to zoom, arrow keys to move, plus and minus to zoom."></canvas>
+
+<header class="mast">
+  <h1 class="wordmark">RebelsRadio</h1>
+  <p class="count" id="count">Tuning in</p>
+</header>
+
+<div class="tools">
+  <div class="search" role="search">
+    <label class="sr" for="q">Find a station, city or style</label>
+    <input id="q" type="search" placeholder="Find a station, city or style" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list">
+    <ul id="results" class="results" role="listbox" aria-label="Matching stations" hidden></ul>
+  </div>
+  <button id="btn-random" class="tool" type="button">Surprise me</button>
+  <button id="btn-saved" class="tool" type="button" aria-expanded="false" aria-controls="drawer">Saved</button>
+</div>
+
+<section id="drawer" class="drawer" aria-label="Saved and recently played stations" hidden></section>
+
+<aside id="card" class="card" aria-label="Station" hidden></aside>
+
+<div class="zoom">
+  <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+  <button id="zoom-out" type="button" aria-label="Zoom out">&minus;</button>
+</div>
+
+<div id="dock" class="dock" hidden></div>
+<div id="tip" class="tip" hidden></div>
+<p id="notice" class="notice" role="status" hidden></p>
+
+<noscript><p class="notice">RebelsRadio needs JavaScript to draw the globe and play stations.</p></noscript>
+<script type="module" src="/js/main.mjs"></script>
+</body>
+</html>

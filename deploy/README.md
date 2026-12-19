@@ -1,0 +1,58 @@
+# Deploying RebelsRadio to a VPS
+
+Needs: Node 20 or newer, nginx, certbot, and a DNS `A` (and `AAAA`, if the
+VPS has IPv6) record for `rebelsradio.pythai.net` pointing at the server.
+There is nothing to `npm install`.
+
+```sh
+# 1. Code and a dedicated user
+sudo useradd --system --home /opt/rebelsradio --shell /usr/sbin/nologin rebelsradio
+sudo mkdir -p /opt/rebelsradio
+sudo rsync -a --delete --exclude data --exclude .git ./ /opt/rebelsradio/
+sudo chown -R root:root /opt/rebelsradio
+
+# 2. Service (creates /var/lib/rebelsradio for the station list and caches)
+sudo cp deploy/rebelsradio.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rebelsradio
+curl -s localhost:8787/api/health        # {"ok":true,"stations":25000+,...}
+
+# 3. nginx + certificate
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/rebelsradio.pythai.net
+sudo ln -s ../sites-available/rebelsradio.pythai.net /etc/nginx/sites-enabled/
+sudo certbot certonly --webroot -w /var/www/html -d rebelsradio.pythai.net
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The first start downloads the station list (about a minute); after that it
+refreshes itself every 24 hours and keeps the previous list if a refresh fails.
+
+`public/geo/*.bin` (the map) is committed build output. Regenerate it with
+`npm run geo` only if you want newer Natural Earth data.
+
+## Updating
+
+```sh
+sudo rsync -a --delete --exclude data --exclude .git ./ /opt/rebelsradio/
+sudo systemctl restart rebelsradio
+```
+
+Listeners on a relayed stream are cut off by a restart and reconnect when
+they press Listen again. Logs: `journalctl -u rebelsradio -f`.
+
+## Settings (environment variables)
+
+| Name | Default | Meaning |
+|---|---|---|
+| `PORT`, `HOST` | `8787`, `127.0.0.1` | Where Node listens. |
+| `DATA_DIR` | `./data` | Station list and Wikipedia cache. |
+| `TRUST_PROXY` | off | Set to `1` behind nginx so limits apply per listener. |
+| `APP_UA` | `globe-radio/0.1` | How the server identifies itself to the station directory, stations and Wikimedia. Wikimedia throttles anonymous callers hard; give a contact URL. |
+| `RELAY_MAX`, `RELAY_MAX_PER_IP` | `60`, `3` | Caps on simultaneous relayed (http-only) streams. |
+
+## Bandwidth
+
+Only http-only stations (about one in ten) pass through the server; a
+listener on one uses roughly 60 MB an hour at 128 kbps. `RELAY_MAX=60` bounds
+the worst case at about 1 MB/s. Everything else streams straight from the
+station to the listener.
