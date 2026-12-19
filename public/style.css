@@ -39,6 +39,7 @@ button { cursor: pointer; }
   position: fixed; inset: 0; width: 100%; height: 100%;
   display: block; touch-action: none; cursor: grab;
 }
+#labels { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #globe:active { cursor: grabbing; }
 #globe.is-over { cursor: pointer; }
 #globe:focus-visible { outline-offset: -4px; }
@@ -140,7 +141,18 @@ button { cursor: pointer; }
   margin: 2px 0 0; font: 700 1.85rem/1.02 var(--display); font-stretch: condensed;
   letter-spacing: -0.005em; overflow-wrap: anywhere;
 }
-.tags { margin: 6px 0 0; color: var(--ink-soft); font-size: 0.88rem; }
+.sky { margin: 4px 0 0; color: var(--ink-soft); font-size: 0.88rem; }
+.tags { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.tag {
+  padding: 2px 9px; border-radius: 999px; font-size: 0.84rem; line-height: 1.5;
+  background: transparent; border: 1px solid var(--rule); color: var(--ink-soft);
+}
+.tag:hover { border-color: var(--ink); color: var(--ink); }
+.results .styles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.results .styles span { flex-basis: 100%; }
+.results .tag { border-color: var(--panel-line); color: var(--pale); }
+.results .tag:hover { border-color: var(--pale); color: #fff; }
+.status + .btn { margin-top: 10px; }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .btn {
@@ -179,7 +191,7 @@ button { cursor: pointer; }
 .dock {
   position: fixed; left: var(--edge); bottom: var(--edge);
   display: flex; align-items: center; gap: 12px;
-  width: min(440px, calc(100vw - 2 * var(--edge)));
+  width: min(520px, calc(100vw - 2 * var(--edge)));
   padding: 8px 14px 8px 8px;
   background: var(--panel); border: 1px solid var(--panel-line); border-radius: 5px;
   box-shadow: 0 18px 40px rgba(2, 4, 20, 0.55);
@@ -197,11 +209,26 @@ button { cursor: pointer; }
 }
 .dock-name:hover { text-decoration: underline; }
 .dock-title { font-size: 0.86rem; color: var(--pale-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-next {
+  flex: none; height: 40px; padding: 0 12px; border-radius: 4px;
+  background: transparent; border: 1px solid var(--panel-line); font-weight: 600;
+}
+.dock-next:hover { border-color: var(--pale-soft); }
 .dock-volume { flex: none; width: 92px; accent-color: var(--glow); }
+.dock.is-muted .dock-volume { opacity: 0.35; }
 
 /* ---- small parts ---------------------------------------------------------- */
 .zoom { position: fixed; left: var(--edge); top: 50%; transform: translateY(-50%); display: grid; gap: 6px; }
 .zoom button { width: 40px; font-size: 1.25rem; line-height: 1; }
+
+/* The geopolitical overlay switch: filled while the overlay is on. */
+.layer { position: fixed; left: var(--edge); top: calc(50% + 58px); height: 34px; padding: 0 12px 0 30px; font-size: 0.86rem; }
+.layer::before {
+  content: ""; position: absolute; left: 11px; top: 50%; width: 10px; height: 10px; margin-top: -6px;
+  border: 1.5px solid var(--pale-soft); border-radius: 2px;
+}
+.layer[aria-pressed="true"]::before { background: var(--glow); border-color: var(--glow); }
+.layer[aria-pressed="false"] { color: var(--pale-soft); }
 
 .tip {
   position: fixed; top: 0; left: 0; pointer-events: none; z-index: 4;
@@ -223,14 +250,19 @@ button { cursor: pointer; }
   .mast { max-width: none; right: var(--edge); }
   .wordmark { font-size: 1.55rem; }
   .count { display: none; }
-  .tools { top: calc(var(--edge) + 38px); left: var(--edge); }
-  .search { flex: 1; width: auto; }
-  .drawer { top: calc(var(--edge) + 88px); }
+  .tools { top: calc(var(--edge) + 38px); left: var(--edge); flex-wrap: wrap; }
+  .search { flex: 1 1 100%; width: auto; }
+  .tool { flex: 1; padding: 0 8px; height: 36px; font-size: 0.9rem; }
+  .drawer { top: calc(var(--edge) + 132px); max-height: calc(100vh - var(--edge) - 132px - 70px); }
+  .layer { top: var(--edge); left: auto; right: var(--edge); height: 30px; }
   .card {
-    top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58vh; z-index: 3;
+    top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; z-index: 3;
     border-radius: 10px 10px 0 0; padding-bottom: env(safe-area-inset-bottom);
   }
-  .dock { left: var(--edge); right: var(--edge); width: auto; bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+  .dock { left: 0; right: 0; bottom: 0; width: auto; z-index: 4; border-radius: 0; border-width: 1px 0 0;
+    padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .name { font-size: 1.5rem; }
+  body:has(.dock:not([hidden])) .card { bottom: 57px; max-height: calc(56vh - 57px); }
   .dock-volume { display: none; }
   .zoom { display: none; }
 }

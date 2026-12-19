@@ -25,6 +25,16 @@ export class Player extends EventTarget {
 
   static canPlay(station) { return !station.hls || canHls; }
 
+  get muted() { return this.#audio.muted; }
+  set muted(m) { this.#audio.muted = m; this.dispatchEvent(new Event('change')); }
+
+  /** Make a station the current one without starting it (resume after a reload). */
+  cue(station) {
+    if (this.station) return;
+    this.station = station;
+    this.#set('idle');
+  }
+
   get volume() { return this.#audio.volume; }
   set volume(v) { this.#audio.volume = v; }
 

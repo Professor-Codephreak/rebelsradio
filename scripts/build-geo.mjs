@@ -23,7 +23,54 @@ const LAYERS = [
   { src: 'ne_10m_lakes.geojson', dest: 'lakes10.bin', detail: true, closed: true },
   { src: 'ne_10m_admin_0_boundary_lines_land.geojson', dest: 'borders10.bin', detail: true },
   { src: 'ne_10m_admin_1_states_provinces_lines.geojson', dest: 'states10.bin', detail: true },
+  { src: 'ne_10m_rivers_lake_centerlines.geojson', dest: 'rivers10.bin', detail: true, keep: (f) => (prop(f, 'scalerank') ?? 9) <= 8 },
 ];
+
+const prop = (f, name) => f.properties?.[name] ?? f.properties?.[name.toUpperCase()] ?? f.properties?.[name.toLowerCase()];
+const round = (v) => Math.round(v * 1000) / 1000;
+
+/** Area-weighted centre of a feature's largest ring: where its name goes. */
+export function labelPoint(geometry) {
+  const polys = geometry?.type === 'Polygon' ? [geometry.coordinates] : geometry?.type === 'MultiPolygon' ? geometry.coordinates : [];
+  let best = null;
+  for (const poly of polys) {
+    const ring = poly[0];
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < ring.length - 1; i++) {
+      const [x0, y0] = ring[i], [x1, y1] = ring[i + 1];
+      const k = x0 * y1 - x1 * y0;
+      a += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
+    }
+    if (a && (!best || Math.abs(a) > best.area)) best = { area: Math.abs(a), lon: cx / (3 * a), lat: cy / (3 * a) };
+  }
+  return best;
+}
+
+// Names for the map: [name, lon, lat, rank] rows; lower rank = shown from further away.
+async function buildLabels() {
+  const [countries, places, marine, regions] = await Promise.all([
+    'ne_50m_admin_0_countries.geojson', 'ne_10m_populated_places_simple.geojson',
+    'ne_50m_geography_marine_polys.geojson', 'ne_50m_geography_regions_polys.geojson',
+  ].map(download));
+  const named = (rows) => rows.filter((r) => r && r[0] && Number.isFinite(r[1]) && Number.isFinite(r[2]));
+  const fromPoly = (f, rank) => { const c = labelPoint(f.geometry); return c && [prop(f, 'name'), round(c.lon), round(c.lat), rank]; };
+  const out = {
+    countries: named(countries.map((f) => {
+      const x = Number(prop(f, 'label_x')), y = Number(prop(f, 'label_y'));
+      const c = Number.isFinite(x) && Number.isFinite(y) && (x || y) ? { lon: x, lat: y } : labelPoint(f.geometry);
+      return c && [prop(f, 'name'), round(c.lon), round(c.lat), Number(prop(f, 'labelrank')) || 6];
+    })),
+    cities: named(places.map((f) => [prop(f, 'name'), round(Number(prop(f, 'longitude'))), round(Number(prop(f, 'latitude'))),
+      Number(prop(f, 'scalerank')) || 0, Number(prop(f, 'adm0cap')) ? 1 : 0])),
+    seas: named(marine.map((f) => fromPoly(f, Number(prop(f, 'scalerank')) || 0))),
+    regions: named(regions.filter((f) => /range|desert|plateau|plain|basin|peninsula|tundra|delta/i.test(prop(f, 'featurecla') || ''))
+      .map((f) => fromPoly(f, Number(prop(f, 'scalerank')) || 0))),
+  };
+  for (const list of Object.values(out)) list.sort((a, b) => a[3] - b[3]);
+  await fs.writeFile(path.join(out_dir(), 'labels.json'), JSON.stringify(out));
+  console.log(`labels.json: ${Object.entries(out).map(([k, v]) => `${v.length} ${k}`).join(', ')}`);
+}
+const out_dir = () => out;
 
 // About 150 m on the ground: below one screen pixel at the closest zoom.
 const TOLERANCE_DEG = 0.0015;
@@ -122,6 +169,7 @@ async function download(name) {
 async function main() {
   await fs.mkdir(out, { recursive: true });
   for (const layer of LAYERS) {
+    if (process.argv.includes('--missing') && await fs.access(path.join(out, layer.dest)).then(() => true, () => false)) continue;
     let features = (await Promise.all([layer.src].flat().map(download))).flat();
     if (layer.keep) features = features.filter(layer.keep);
     let list = features.flatMap((f) => rings(f.geometry));
@@ -131,6 +179,7 @@ async function main() {
     await fs.writeFile(path.join(out, layer.dest), buf);
     console.log(`${layer.dest}: ${n} rings, ${points} points (from ${before}), ${(buf.length / 1024).toFixed(0)} KB`);
   }
+  await buildLabels();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

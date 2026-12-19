@@ -5,8 +5,8 @@ const MAX_RECENT = 30;
 function read() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], volume: typeof d.volume === 'number' ? d.volume : 0.8 };
-  } catch { return { saved: [], recent: [], volume: 0.8 }; }
+    return { saved: Array.isArray(d.saved) ? d.saved : [], recent: Array.isArray(d.recent) ? d.recent : [], volume: typeof d.volume === 'number' ? d.volume : 0.8, political: d.political !== false };
+  } catch { return { saved: [], recent: [], volume: 0.8, political: true }; }
 }
 
 const state = read();
@@ -23,6 +23,9 @@ export const store = {
   get recent() { return state.recent; },
   get volume() { return state.volume; },
   set volume(v) { state.volume = Math.max(0, Math.min(1, v)); write(); },
+  /** Whether borders and country/city names are drawn. On unless switched off. */
+  get political() { return state.political; },
+  set political(on) { state.political = !!on; write(); },
   isSaved(id) { return state.saved.some((s) => s.id === id); },
   toggleSaved(station) {
     const at = state.saved.findIndex((s) => s.id === station.id);

@@ -37,7 +37,7 @@ export class Card {
   }
 
   /** Show a station straight away from what the globe already knows. */
-  open(s) {
+  open(s, sky = '') {
     this.station = s;
     this.wiki = null;
     const el = (this.el = {});
@@ -46,6 +46,7 @@ export class Card {
     el.save = h('button', { class: 'btn', type: 'button', 'aria-pressed': 'false', onclick: () => this.on.save() });
     el.share = h('button', { class: 'btn', type: 'button', text: 'Copy link', onclick: () => this.on.share() });
     el.status = h('p', { class: 'status', role: 'status', hidden: true });
+    el.next = h('button', { class: 'btn', type: 'button', text: 'Play the next one nearby', hidden: true, onclick: () => this.on.next() });
     el.now = h('p', { class: 'now-title', text: 'Checking what is on' });
     el.about = h('section', { class: 'about', hidden: true });
     el.facts = h('dl', { class: 'facts' });
@@ -60,11 +61,14 @@ export class Card {
           h('div', {},
             h('p', { class: 'where', text: whereText(s.place, s.cc) }),
             h('h2', { class: 'name', text: s.name }),
-            s.tags.length ? h('p', { class: 'tags', text: s.tags.join(', ') }) : null,
+            sky ? h('p', { class: 'sky', text: sky }) : null,
+            s.tags.length ? h('p', { class: 'tags' }, s.tags.slice(0, 6).map((t) =>
+              h('button', { type: 'button', class: 'tag', title: `Light up every ${t} station`, text: t, onclick: () => this.on.tag(t) }))) : null,
           ),
         ),
         h('div', { class: 'actions' }, el.listen, el.save, el.share),
         el.status,
+        el.next,
         h('section', { class: 'now' }, h('h3', { text: 'On air now' }), el.now),
         el.about,
         el.facts,
@@ -106,6 +110,7 @@ export class Card {
 
   setPlayer(state, message) {
     const { listen, status } = this.el;
+    this.el.next.hidden = state !== 'error';
     listen.textContent = state === 'playing' ? 'Stop' : state === 'loading' ? 'Connecting' : 'Listen';
     listen.dataset.state = state;
     status.textContent = message || '';
@@ -171,21 +176,23 @@ export class Dock {
   constructor(root, handlers) {
     this.root = root;
     this.toggle = h('button', { class: 'dock-toggle', type: 'button', onclick: () => handlers.toggle() });
+    this.next = h('button', { class: 'dock-next', type: 'button', text: 'Next', title: 'Next station nearby (N)', 'aria-label': 'Next station nearby', onclick: () => handlers.next() });
     this.name = h('button', { class: 'dock-name', type: 'button', onclick: () => handlers.open() });
     this.title = h('span', { class: 'dock-title' });
     this.volume = h('input', { type: 'range', min: '0', max: '1', step: '0.01', 'aria-label': 'Volume', class: 'dock-volume' });
     this.volume.addEventListener('input', () => handlers.volume(Number(this.volume.value)));
-    root.replaceChildren(this.toggle, h('div', { class: 'dock-text' }, this.name, this.title), this.volume);
+    root.replaceChildren(this.toggle, h('div', { class: 'dock-text' }, this.name, this.title), this.next, this.volume);
   }
 
-  update({ station, state, title, volume }) {
+  update({ station, state, title, volume, muted }) {
+    this.root.classList.toggle('is-muted', !!muted);
     this.root.hidden = !station;
     if (!station) return;
     this.root.dataset.state = state;
     this.toggle.textContent = state === 'playing' || state === 'loading' ? 'Stop' : 'Listen';
     this.toggle.setAttribute('aria-label', `${this.toggle.textContent} ${station.name}`);
     this.name.textContent = station.name;
-    this.title.textContent = state === 'loading' ? 'Connecting' : state === 'error' ? 'Not answering' : state === 'idle' ? 'Stopped' : title || whereText(station.place, station.cc);
+    this.title.textContent = state === 'loading' ? 'Connecting' : state === 'error' ? 'Not answering' : title && state === 'playing' ? title : whereText(station.place, station.cc);
     this.volume.value = String(volume);
   }
 }

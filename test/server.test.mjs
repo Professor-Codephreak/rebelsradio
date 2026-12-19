@@ -5,7 +5,7 @@ import { isPrivateAddress, openStream } from '../server/netguard.mjs';
 import { IcyReader, parseStreamTitle, decodeText, probe } from '../server/nowplaying.mjs';
 import { normalise, dedupe, toCompact, toMapJson, FLAG_HTTPS, FLAG_HLS } from '../server/ingest.mjs';
 import { nameAgrees, searchName } from '../server/wiki.mjs';
-import { encode, encodeDelta, simplify } from '../scripts/build-geo.mjs';
+import { encode, encodeDelta, simplify, labelPoint } from '../scripts/build-geo.mjs';
 
 const listen = (handler) => new Promise((resolve) => {
   const srv = http.createServer(handler).listen(0, '127.0.0.1', () => resolve(srv));
@@ -160,4 +160,11 @@ test('station map JSON is valid and keyed by id', () => {
   assert.equal(doc.generated, '2023-11-14T22:13:20.000Z');
   const s = doc.stations['11111111-2222-3333-4444-555555555555'];
   assert.deepEqual([s.name, s.country, s.lat, s.stream], ['Radio One', 'FR', 48.8566, 'https://a.example/stream']);
+});
+
+test('a name is placed at the centre of the largest part of a shape', () => {
+  const square = (x, y, size) => [[[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]]];
+  const c = labelPoint({ type: 'MultiPolygon', coordinates: [square(100, 50, 1), square(10, 20, 4)] });
+  assert.deepEqual([c.lon, c.lat], [12, 22]);
+  assert.equal(labelPoint({ type: 'Point', coordinates: [0, 0] }), null);
 });

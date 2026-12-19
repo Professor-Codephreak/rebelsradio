@@ -24,7 +24,19 @@ npm run export     # rewrite stations.json from the current station list
 - Save keeps a station in this browser. "Saved" also lists what you played recently.
 - "Copy link" gives a `#station=<uuid>` address that opens the same station.
   A link opens the card but waits for a press on Listen (browsers block autoplay).
-- The shaded half of the globe is where it is night right now.
+- The shaded half of the globe is where it is night right now, and each
+  station's card says whether it is day or night there.
+- "Borders and names" switches the geopolitical overlay (country and state
+  lines, country and city names). It is on by default and the choice is
+  remembered. Coasts, rivers, lakes and the names of seas and landforms stay.
+- "Next" in the player moves to another station near the one playing. If a
+  station will not play, its light is removed for the rest of the visit.
+- Tags on a station card, and the styles offered in the empty search box,
+  light up every station of that kind.
+- "Near me" flies to your location if you allow it.
+- When you come back, the last station you played is waiting in the player.
+- Keys: `Space` play or stop, `N` next nearby, `S` save, `M` mute,
+  `R` surprise me, `B` borders and names, `/` search, `Esc` close.
 
 ## The map
 
@@ -33,12 +45,17 @@ Geography comes from [Natural Earth](https://www.naturalearthdata.com/) in two l
 - **Overview (1:50m)** loads with the page and draws the whole globe.
 - **Detail (1:10m, the finest Natural Earth publishes)** loads in the
   background (about 2.6 MB compressed) and takes over when you come close:
-  coastlines, small islands, lakes, country borders and state or province
-  lines. Points are stored to about 11 m; shapes are simplified by at most
+  coastlines, small islands, lakes, rivers, country borders and state or
+  province lines. Points are stored to about 11 m; shapes are simplified by at most
   about 150 m, which is under one screen pixel at the closest zoom.
 
 Close up, the land fill is redrawn from the detail polygons for just the
 region in view, so land and coastline stay sharp and agree with each other.
+Names come from the same source: 242 countries, about 7,300 towns and
+cities, seas and oceans, and landforms such as ranges and deserts. More
+appear as you come closer, and a name is left out rather than drawn over
+another. Towns are open rings so they are never mistaken for stations.
+
 The day/night line uses the Astronomical Almanac's solar position formula
 (good to about a hundredth of a degree). Station positions are whatever the
 directory lists; some are a city or region centre rather than the studio.
@@ -70,6 +87,7 @@ A running server publishes the current version of the same document at
 | Outbound guard | `server/netguard.mjs` | Refuses private and loopback addresses, on every redirect hop |
 | Background | `server/wiki.mjs` | Wikidata + Wikipedia, strict matching, cached on disk |
 | Globe | `public/js/globe.mjs`, `camera.mjs` | Hand-written WebGL2; sphere ray-cast in a shader |
+| Place names | `public/js/labels.mjs` | 2D canvas over the globe |
 | Stations on the globe | `public/js/stations.mjs` | Picking, search, nearby |
 | Player, card, saved list | `public/js/player.mjs`, `panel.mjs`, `store.mjs` | Saved and recent stations stay in the browser |
 
@@ -91,8 +109,9 @@ A running server publishes the current version of the same document at
 
 Checked in desktop Chrome against live stations: globe, drag and zoom, click
 to play, search, saved and recent lists, station links, now playing, the
-Wikipedia background and the relay. The phone layout and touch pinch are
-written but have not been tested on a device yet. Not deployed yet.
+Wikipedia background, the relay, Next, the overlay switch and the keyboard
+shortcuts. The phone layout was checked at phone width in a desktop browser;
+touch drag and pinch have not been tested on a device yet. Not deployed yet.
 
 ## Not built yet
 

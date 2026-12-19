@@ -4,6 +4,7 @@ import { Stations, whereText } from './stations.mjs';
 import { Player } from './player.mjs';
 import { Card, Dock, renderDrawer, h } from './panel.mjs';
 import { store } from './store.mjs';
+import { Labels } from './labels.mjs';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('globe');
@@ -49,7 +50,8 @@ async function boot() {
   }
 
   const player = new Player(store.volume);
-  const view = { dim: false, pulse: 0.5, sun: sunVector() };
+  const view = { dim: false, pulse: 0.5, sun: sunVector(), political: store.political };
+  let labels = null;
   let current = null;       // station shown in the card (detail record once loaded)
   let choice = 0;           // increments with every selection; stale replies are dropped
   let nowTitle = '';        // track title of the station that is playing
@@ -58,14 +60,35 @@ async function boot() {
   setInterval(() => { view.sun = sunVector(); }, 60000);
 
   // The finest map data is several megabytes; fetch it once the globe is up.
-  Promise.all(['land10', 'lakes10', 'borders10', 'states10'].map(async (name) => {
+  fetch('/geo/labels.json').then((res) => (res.ok ? res.json() : Promise.reject())).then((data) => {
+    labels = new Labels($('labels'), data);
+    labels.resize(cam.width, cam.height);
+  }, () => { /* the globe works without names */ });
+
+  const politicalBtn = $('btn-political');
+  const showPolitical = () => politicalBtn.setAttribute('aria-pressed', String(view.political));
+  politicalBtn.addEventListener('click', () => { view.political = store.political = !view.political; showPolitical(); });
+  showPolitical();
+
+  Promise.all(['land10', 'lakes10', 'borders10', 'states10', 'rivers10'].map(async (name) => {
     const res = await fetch(`/geo/${name}.bin`);
     if (!res.ok) throw new Error(name);
     return decodeRings(await res.arrayBuffer(), true);
-  })).then(([land, lakes, borders, states]) => globe.setDetail({ land, lakes, borders, states }),
+  })).then(([land, lakes, borders, states, rivers]) => globe.setDetail({ land, lakes, borders, states, rivers }),
     () => { /* the overview map keeps working without it */ });
+  // Leave out stations this browser cannot play, so every light works.
+  for (let i = 0; i < stations.n; i++) if (!Player.canPlay(stations.brief(i))) stations.hide(i);
   globe.setLayer('stations', stations.xyz);
-  $('count').textContent = `${stations.n.toLocaleString()} stations on air. Spin the globe and pick a light.`;
+  const showCount = () => { $('count').textContent = `${stations.shown.toLocaleString()} stations on air. Spin the globe and pick a light.`; };
+  showCount();
+  const baseTitle = document.title;
+
+  // "Night there now": how high the sun is over a place, from the same vector that shades the globe.
+  const skyOver = (s) => {
+    const [x, y, z] = lonLatToXyz(s.lon, s.lat, [0, 0, 0]);
+    const up = x * view.sun[0] + y * view.sun[1] + z * view.sun[2];
+    return up > 0.1 ? 'Daytime there now' : up < -0.1 ? 'Night there now' : 'Dusk or dawn there now';
+  };
 
   // ---- globe interaction ------------------------------------------------
   const tip = $('tip');
@@ -86,7 +109,8 @@ async function boot() {
         tip.hidden = !hit;
         if (!hit) return;
         const s = stations.brief(hit.i);
-        tip.replaceChildren(h('strong', { text: s.name }), h('span', { text: whereText(s.place, s.cc) }));
+        tip.replaceChildren(h('strong', { text: s.name }), h('span', { text: whereText(s.place, s.cc) }),
+          hit.count > 1 ? h('span', { text: `and ${hit.count - 1} more right here` }) : '');
         tip.style.transform = `translate(${Math.min(hoverAt[0] + 14, cam.width - 240)}px, ${hoverAt[1] + 16}px)`;
       });
     },
@@ -97,6 +121,7 @@ async function boot() {
     const { clientWidth: w, clientHeight: ht } = canvas;
     cam.resize(w, ht);
     globe.resize(w, ht);
+    labels?.resize(w, ht);
   }).observe(canvas);
   $('zoom-in').addEventListener('click', () => cam.zoomBy(0.7));
   $('zoom-out').addEventListener('click', () => cam.zoomBy(1 / 0.7));
@@ -107,6 +132,7 @@ async function boot() {
     last = t;
     view.pulse = reducedMotion.matches ? 0.55 : Math.max(0.03, (t / 1800) % 1);
     globe.render(cam, view);
+    labels?.draw(cam, view.political);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -120,6 +146,8 @@ async function boot() {
       else player.play(current);
     },
     save: () => { if (current?.id) card.setSaved(store.toggleSaved(current)); },
+    next: () => playNext(),
+    tag: (t) => { q.value = t; q.focus(); runSearch(); },
     share: async () => {
       if (!current?.id) return;
       const link = `${location.origin}/#station=${current.id}`;
@@ -135,12 +163,30 @@ async function boot() {
       if (player.state === 'playing' || player.state === 'loading') player.stop(); else player.play(player.station);
     },
     open: () => { if (player.station) openStation({ id: player.station.id }, { fly: true }); },
-    volume: (v) => { player.volume = v; store.volume = v; },
+    next: () => playNext(),
+    volume: (v) => { player.volume = v; store.volume = v; if (player.muted) player.muted = false; },
   });
+
+  // "Next": walk outward through the stations around the one playing,
+  // most listened-to first, without repeating any already heard this visit.
+  const heard = new Set();
+  function playNext() {
+    const from = player.station ?? current;
+    if (!from) return;
+    const i = from.v !== undefined && from.v !== stations.v ? -1 : from.i ?? -1;
+    if (i < 0) return notify('Pick a light on the globe first.');
+    heard.add(i);
+    for (const km of [40, 150, 500, 2000]) {
+      const j = stations.around(i, km, 400).find((k) => !heard.has(k));
+      if (j !== undefined) return openStation({ i: j }, { play: true, fly: true });
+    }
+    notify('No other station nearby. Spin the globe and pick another light.');
+  }
 
   function syncPlayer() {
     const s = player.station;
-    dock.update({ station: s, state: player.state, title: nowTitle, volume: player.volume });
+    dock.update({ station: s, state: player.state, title: nowTitle, volume: player.volume, muted: player.muted });
+    document.title = s && player.state === 'playing' ? `${nowTitle ? `${nowTitle} \u2013 ` : ''}${s.name} | RebelsRadio` : baseTitle;
     if (current && card.isOpen) {
       const mine = s?.id === current.id;
       card.setPlayer(mine ? player.state : 'idle', mine ? player.message : '');
@@ -162,6 +208,12 @@ async function boot() {
     if (id !== titleFor) { titleFor = id; nowTitle = ''; }
     syncPlayer();
     if (player.state === 'playing' && !nowTitle) refreshNowPlaying();
+    // A station that will not play loses its light for the rest of the visit.
+    const s = player.station;
+    if (player.state === 'error' && navigator.onLine && s && s.v === stations.v && stations.hide(s.i)) {
+      globe.setLayer('stations', stations.xyz);
+      showCount();
+    }
   });
   if ('mediaSession' in navigator) {
     navigator.mediaSession.setActionHandler('play', () => player.station && player.play(player.station));
@@ -192,7 +244,7 @@ async function boot() {
     if (ref.i !== undefined) {
       const brief = stations.brief(ref.i);
       current = brief;
-      card.open(brief);
+      card.open(brief, skyOver(brief));
       mark(brief);
       showNearby(ref.i);
       if (fly) cam.flyTo(brief.lon, brief.lat);
@@ -215,7 +267,7 @@ async function boot() {
     if (mine !== choice) return;
 
     if (ref.i === undefined) {
-      card.open(detail);
+      card.open(detail, skyOver(detail));
       mark(detail);
       if (detail.v === stations.v) showNearby(detail.i);
       if (fly) cam.flyTo(detail.lon, detail.lat);
@@ -262,6 +314,7 @@ async function boot() {
 
   // ---- search --------------------------------------------------------------
   const q = $('q'), results = $('results');
+  const STYLES = ['jazz', 'news', 'rock', 'classical', 'electronic', 'hip hop', 'reggae', 'folk', 'talk', 'ambient', 'latin', 'community radio'];
   let found = [], active = -1;
   function closeResults() { results.hidden = true; q.setAttribute('aria-expanded', 'false'); active = -1; }
   function choose(i) {
@@ -276,7 +329,13 @@ async function boot() {
       found = [];
       view.dim = false;
       globe.setLayer('matches', new Float32Array(0));
-      return closeResults();
+      if (document.activeElement !== q) return closeResults();
+      // Nothing typed yet: offer a few styles to light up.
+      results.replaceChildren(h('li', { class: 'results-note styles', role: 'presentation' },
+        h('span', { text: 'Or light up a style' }),
+        STYLES.map((t) => h('button', { type: 'button', class: 'tag', text: t, onpointerdown: (e) => { e.preventDefault(); q.value = t; runSearch(); } }))));
+      results.hidden = false;
+      return;
     }
     found = stations.search(text, 4000);
     view.dim = true;
@@ -294,7 +353,7 @@ async function boot() {
     q.setAttribute('aria-expanded', 'true');
   }
   q.addEventListener('input', runSearch);
-  q.addEventListener('focus', () => { if (q.value.trim().length >= 2) runSearch(); });
+  q.addEventListener('focus', runSearch);
   q.addEventListener('blur', () => setTimeout(closeResults, 120));
   q.addEventListener('keydown', (e) => {
     const shown = Math.min(found.length, 8);
@@ -315,14 +374,41 @@ async function boot() {
     const pool = Math.min(stations.n, 6000);
     for (let tries = 0; tries < 20; tries++) {
       const i = Math.floor(Math.random() * pool);
-      if (Player.canPlay(stations.brief(i))) return openStation({ i }, { play: true, fly: true });
+      if (!stations.hidden[i]) return openStation({ i }, { play: true, fly: true });
     }
   });
 
+  $('btn-near').addEventListener('click', () => {
+    if (!navigator.geolocation) return notify('This browser cannot share a location. Search for your city instead.');
+    notify('Finding where you are');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { $('notice').hidden = true; cam.flyTo(pos.coords.longitude, pos.coords.latitude, 0.22); },
+      () => notify('No location was shared. Search for your city instead.'),
+      { maximumAge: 600000, timeout: 10000 },
+    );
+  });
+
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || e.target === q) return;
-    if (!drawer.hidden) { toggleDrawer(false); savedBtn.focus(); }
-    else if (card.isOpen) { $('card').querySelector('.close')?.click(); canvas.focus(); }
+    const el = e.target;
+    if (e.ctrlKey || e.metaKey || e.altKey || el === q || el.matches?.('input, textarea, select')) return;
+    if (e.key === 'Escape') {
+      if (!drawer.hidden) { toggleDrawer(false); savedBtn.focus(); }
+      else if (card.isOpen) { $('card').querySelector('.close')?.click(); canvas.focus(); }
+      return;
+    }
+    const onControl = el.matches?.('button, a');
+    const shortcuts = {
+      ' ': () => { if (onControl) return false; const s = player.station ?? current; if (!s?.play) return false;
+        if (player.station && (player.state === 'playing' || player.state === 'loading')) player.stop(); else player.play(s); },
+      n: () => playNext(),
+      s: () => { if (current?.id) card.setSaved(store.toggleSaved(current)); },
+      m: () => { player.muted = !player.muted; notify(player.muted ? 'Muted' : 'Sound on'); },
+      r: () => $('btn-random').click(),
+      b: () => politicalBtn.click(),
+      '/': () => q.focus(),
+    };
+    const run = shortcuts[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (run && run() !== false) e.preventDefault();
   });
 
   // ---- links to a station ----------------------------------------------------
@@ -332,6 +418,12 @@ async function boot() {
   }
   addEventListener('hashchange', fromHash);
   fromHash();
+
+  // Back again? Put the last station in the player, one press from playing.
+  const lastPlayed = store.recent[0];
+  if (lastPlayed && !location.hash) {
+    getJson(`/api/station/${lastPlayed.id}`).then((d) => { player.cue(d); }, () => {});
+  }
 }
 
 boot();

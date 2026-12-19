@@ -21,6 +21,8 @@ export function whereText(place, cc) {
 
 export class Stations {
   #hay = null;
+  hidden = new Uint8Array(0); // 1 = not shown or offered (cannot play here, or failed)
+  shown = 0;
 
   constructor(data) {
     this.v = data.v;
@@ -28,6 +30,17 @@ export class Stations {
     this.cols = data;
     this.xyz = new Float32Array(this.n * 3);
     for (let i = 0; i < this.n; i++) lonLatToXyz(data.lon[i], data.lat[i], this.xyz, i * 3);
+    this.hidden = new Uint8Array(this.n);
+    this.shown = this.n;
+  }
+
+  /** Take a station off the globe. A zero position is culled by the renderer and by pick(). */
+  hide(i) {
+    if (i < 0 || i >= this.n || this.hidden[i]) return false;
+    this.hidden[i] = 1;
+    this.shown--;
+    this.xyz.fill(0, i * 3, i * 3 + 3);
+    return true;
   }
 
   static async load() {
@@ -78,17 +91,17 @@ export class Stations {
       ? close.reduce((a, b) => (b.i < a.i ? b : a))
       : hits.reduce((a, b) => (b.d2 < a.d2 ? b : a));
     const near = hits.filter((h) => h.i !== best.i).sort((a, b) => a.i - b.i).slice(0, 12).map((h) => h.i);
-    return { i: best.i, near };
+    return { i: best.i, near, count: hits.length };
   }
 
   /** Stations within `km` of station i, most listened-to first. */
   around(i, km = 25, limit = 12) {
     const { xyz } = this;
-    const o = i * 3, x = xyz[o], y = xyz[o + 1], z = xyz[o + 2];
+    const [x, y, z] = lonLatToXyz(this.cols.lon[i], this.cols.lat[i], [0, 0, 0]);
     const minDot = Math.cos(km / 6371);
     const out = [];
     for (let j = 0, p = 0; j < this.n && out.length < limit; j++, p += 3) {
-      if (j !== i && x * xyz[p] + y * xyz[p + 1] + z * xyz[p + 2] >= minDot) out.push(j);
+      if (j !== i && !this.hidden[j] && x * xyz[p] + y * xyz[p + 1] + z * xyz[p + 2] >= minDot) out.push(j);
     }
     return out;
   }
@@ -104,7 +117,7 @@ export class Stations {
     const out = [];
     for (let i = 0; i < this.n && out.length < limit; i++) {
       const h = this.#hay[i];
-      if (terms.every((t) => h.includes(t))) out.push(i);
+      if (!this.hidden[i] && terms.every((t) => h.includes(t))) out.push(i);
     }
     return out;
   }

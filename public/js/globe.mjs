@@ -299,12 +299,13 @@ export class Globe {
     layer.count = xyz.length / 3;
   }
 
-  /** Hand over the 1:10m layers: { land, lakes, borders, states } as rings. */
+  /** Hand over the 1:10m layers: { land, lakes, borders, states, rivers } as rings. */
   setDetail(geo) {
     this.setLayer('coast10', segments(geo.land, true));
     this.setLayer('lakes10', segments(geo.lakes, true));
     this.setLayer('borders10', segments(geo.borders, false));
     this.setLayer('states10', segments(geo.states, false));
+    this.setLayer('rivers10', segments(geo.rivers, false));
     this.detail = { land: withBounds(geo.land), lakes: withBounds(geo.lakes) };
     const cv = document.createElement('canvas');
     cv.width = cv.height = DETAIL_SIZE;
@@ -389,7 +390,7 @@ export class Globe {
     gl.drawArrays(mode, 0, layer.count);
   }
 
-  /** view: { dim, pulse, sun } */
+  /** view: { dim, pulse, sun, political } */
   render(cam, view) {
     const gl = this.gl;
 
@@ -418,12 +419,18 @@ export class Globe {
     gl.uniform1f(this.line.u.uSize, 0);
     // Once close, the 1:10m lines replace the overview ones.
     const hi = this.detail && cam.h < DETAIL_BELOW ? '10' : '';
-    if (hi) {
-      gl.uniform4f(this.line.u.uColor, 0.62, 0.70, 1.0, 0.16 * Math.min(1, (DETAIL_BELOW - cam.h) / 0.3));
-      this.#draw(this.line, 'states10', gl.LINES);
+    if (hi) { // rivers, in the colour of the sea
+      gl.uniform4f(this.line.u.uColor, 0.20, 0.30, 0.72, 0.75 * Math.min(1, (DETAIL_BELOW - cam.h) / 0.3));
+      this.#draw(this.line, 'rivers10', gl.LINES);
     }
-    gl.uniform4f(this.line.u.uColor, 0.62, 0.70, 1.0, 0.10 + 0.30 * near);
-    this.#draw(this.line, `borders${hi}`, gl.LINES);
+    if (view.political) { // the geopolitical overlay: country and state lines
+      if (hi) {
+        gl.uniform4f(this.line.u.uColor, 0.62, 0.70, 1.0, 0.16 * Math.min(1, (DETAIL_BELOW - cam.h) / 0.3));
+        this.#draw(this.line, 'states10', gl.LINES);
+      }
+      gl.uniform4f(this.line.u.uColor, 0.62, 0.70, 1.0, 0.10 + 0.30 * near);
+      this.#draw(this.line, `borders${hi}`, gl.LINES);
+    }
     gl.uniform4f(this.line.u.uColor, 0.62, 0.72, 1.0, 0.25 * near);
     this.#draw(this.line, `lakes${hi}`, gl.LINES);
     gl.uniform4f(this.line.u.uColor, 0.70, 0.78, 1.0, 0.55);
