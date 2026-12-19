@@ -1,6 +1,6 @@
 # RebelsRadio
 
-**Travel the world of radio.** Live at [radio.pythai.net](https://radio.pythai.net/).
+**Travel the world of radio.** Live at [radio.pythai.net](https://radio.pythai.net/)
 
 A globe you can spin, with a light for every radio station on air. Click a
 light and it plays, with what is on now and the station's background where
