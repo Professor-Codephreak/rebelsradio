@@ -82,6 +82,37 @@ function json(req, res, status, data, cache = 'no-store') {
 }
 
 const staticCache = new Map(); // path -> { key, raw, gz, br }
+const staticLoading = new Map(); // path -> promise, so a file is compressed once however many ask
+function loadStatic(file, stat) {
+  const key = `${stat.mtimeMs}-${stat.size}`;
+  const have = staticCache.get(file);
+  if (have?.key === key) return have;
+  const pending = staticLoading.get(file);
+  if (pending?.key === key) return pending.promise;
+  const promise = (async () => {
+    const raw = await fs.readFile(file);
+    const entry = { key, raw };
+    if (COMPRESSIBLE.has(path.extname(file).toLowerCase()) && raw.length > 512) {
+      entry.gz = await gzip(raw);
+      // Top brotli quality takes seconds on the larger map files.
+      entry.br = await brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: raw.length > 300000 ? 6 : raw.length > 60000 ? 9 : 11 } });
+    }
+    staticCache.set(file, entry);
+    return entry;
+  })().finally(() => staticLoading.delete(file));
+  staticLoading.set(file, { key, promise });
+  return promise;
+}
+
+// Compress everything once at startup, one file at a time, so the first
+// visitor after a restart is not kept waiting for it.
+async function warmStatic(dir = config.publicDir) {
+  for (const item of await fs.readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, item.name);
+    if (item.isDirectory()) await warmStatic(file);
+    else if (item.isFile()) await loadStatic(file, await fs.stat(file)).catch(() => {});
+  }
+}
 async function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { return json(req, res, 400, { error: 'Bad path.' }); }
@@ -93,18 +124,8 @@ async function serveStatic(req, res, pathname) {
   if (!stat.isFile()) return json(req, res, 404, { error: 'Not found.' });
 
   const ext = path.extname(file).toLowerCase();
-  const key = `${stat.mtimeMs}-${stat.size}`;
-  let entry = staticCache.get(file);
-  if (!entry || entry.key !== key) {
-    const raw = await fs.readFile(file);
-    entry = { key, raw };
-    if (COMPRESSIBLE.has(ext) && raw.length > 512) {
-      entry.gz = await gzip(raw);
-      // Top brotli quality takes seconds on the multi-megabyte map files.
-      entry.br = await brotli(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: raw.length > 300000 ? 6 : 11 } });
-    }
-    staticCache.set(file, entry);
-  }
+  const entry = await loadStatic(file, stat);
+  const { key } = entry;
   send(req, res, 200, {
     'Content-Type': TYPES[ext] || 'application/octet-stream',
     'Cache-Control': ext === '.bin' ? 'public, max-age=604800' : 'no-cache',
@@ -255,6 +276,7 @@ async function main() {
     age = Date.now() - store.v;
     console.log(`loaded ${n} stations`);
   } catch { console.log('no station list yet, fetching one'); }
+  warmStatic().then(() => console.log('static files ready'), () => {});
   if (age > config.ingestEveryMs) await refresh('startup');
   setInterval(() => refresh('daily'), config.ingestEveryMs);
 }

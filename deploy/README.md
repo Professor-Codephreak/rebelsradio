@@ -24,6 +24,15 @@ sudo certbot certonly --webroot -w /var/www/html -d radio.pythai.net
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
+**As deployed (December 2026):** radio.pythai.net runs on the pythai VPS
+(168.231.126.58) from `/opt/rebelsradio` as `rebelsradio.service` on port
+8797 (8787 was taken), behind Apache. The site files are
+`/etc/apache2/sites-available/radio.pythai.net.conf` and
+`radio.pythai.net-le-ssl.conf`; the certificate came from
+`certbot --apache -d radio.pythai.net -d www.radio.pythai.net` and renews
+with the server's other certificates. DNS: `radio` is an A record to the VPS
+(it was an ALIAS to Hostinger's CDN), and `www.radio` redirects to it.
+
 On a server that runs Apache instead of nginx, use `deploy/apache.conf` in
 place of step 3's nginx file (`a2enmod proxy proxy_http headers ssl rewrite`,
 `a2ensite radio.pythai.net`). If port 8787 is already taken on the server,
